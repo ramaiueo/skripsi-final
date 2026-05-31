@@ -1,13 +1,15 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, usePathname } from "next/navigation"
 import { IoArrowBack } from "react-icons/io5"
 import Path from "./Path"
 
-const Header = () => {
+const Header = ({ className = "" }: { className?: string }) => {
     const router = useRouter()
+    const pathname = usePathname()
     const [backLabel, setBackLabel] = useState("Kembali")
+    const showBreadcrumb = pathname !== "/scan-product"
 
     useEffect(() => {
         if (typeof window !== "undefined") {
@@ -26,18 +28,18 @@ const Header = () => {
     }
 
     return (
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div
+            className={`flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between ${className}`}
+        >
             <button
                 type="button"
                 onClick={handleBack}
-                className="inline-flex w-fit items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-blue-900 shadow-sm transition-all hover:border-blue-200 hover:bg-blue-50 hover:shadow-md"
+                className="inline-flex w-fit items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-blue-900 transition-colors hover:bg-slate-50"
             >
                 <IoArrowBack className="h-4 w-4" aria-hidden />
                 {backLabel}
             </button>
-            <div className="rounded-xl border border-slate-200/80 bg-white/80 px-4 py-2.5 shadow-sm backdrop-blur-sm">
-                <Path />
-            </div>
+            {showBreadcrumb && <Path />}
         </div>
     )
 }

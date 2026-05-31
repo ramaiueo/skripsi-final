@@ -12,14 +12,16 @@ export default function ScanProductClient() {
 
     return (
         <ScanPageShell>
-            <ScanPageIntro />
-            <Header />
+            <header className="mb-8 border-b border-slate-200 pb-6">
+                <Header className="mb-5" />
+                <ScanPageIntro />
+            </header>
             <ScanProductModal onLabelCode={setLabelId} />
 
             {labelId && (
                 <section
                     id="InformationProduct"
-                    className="mt-12 border-t border-slate-200/80 pt-12"
+                    className="mt-12 border-t border-slate-200 pt-12"
                     aria-label="Riwayat produk"
                 >
                     <JourneyProduct labelId={labelId} />
