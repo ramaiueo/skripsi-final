@@ -10,6 +10,7 @@ import {
   Query,
   Req,
   UnauthorizedException,
+  BadRequestException,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/request/create-user.dto';
@@ -123,7 +124,15 @@ export class UsersController {
     type: DeleteUserResponseDto,
     status: 200,
   })
-  remove(@Param('id') id: string) {
+  remove(
+    @Param('id') id: string,
+    @Req() req: Request & { user: UserRequest },
+  ) {
+    if (id === req.user.id) {
+      throw new BadRequestException(
+        'Tidak dapat menghapus akun Anda sendiri',
+      );
+    }
     return this.usersService.remove(id);
   }
 }

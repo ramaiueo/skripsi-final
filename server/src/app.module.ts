@@ -14,6 +14,8 @@ import { FilesModule } from './files/files.module';
 import { CompaniesModule } from './companies/companies.module';
 import { PenjualanModule } from './penjualan/penjualan.module';
 import { CategoriesModule } from './categories/categories.module';
+import { StockLevelModule } from './stock-level/stock-level.module';
+import { ReturnsModule } from './returns/returns.module';
 @Module({
   imports: [
     PrismaModule,
@@ -28,6 +30,8 @@ import { CategoriesModule } from './categories/categories.module';
     CompaniesModule,
     PenjualanModule,
     CategoriesModule,
+    StockLevelModule,
+    ReturnsModule,
   ],
   controllers: [AppController],
   providers: [

@@ -22,6 +22,9 @@
     "reset:passwords": "ts-node --transpile-only prisma/reset-admin-passwords.ts",
     "seed:products": "ts-node --transpile-only prisma/seed-products.ts",
     "assign:product-images": "ts-node --transpile-only prisma/assign-product-images.ts",
+    "update:product-images": "ts-node --transpile-only prisma/update-product-images.ts",
+    "generate:product-images": "ts-node --transpile-only prisma/generate-product-images.ts",
+    "apply:generated-images": "ts-node --transpile-only prisma/apply-generated-images.ts",
     "split:categories": "ts-node --transpile-only prisma/split-categories.ts"
   },
   "prisma": {

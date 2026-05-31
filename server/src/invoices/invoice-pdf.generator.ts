@@ -33,6 +33,7 @@ const STATUS_LABELS: Record<LabelStatus, string> = {
   [LabelStatus.RETAIL_ACCEPTED]: 'Diterima Retail',
   [LabelStatus.ARRIVED_AT_RETAIL]: 'Tiba di Retail',
   [LabelStatus.PURCHASED_BY_CUSTOMER]: 'Dibeli Konsumen',
+  [LabelStatus.RETURNED]: 'Diretur',
 };
 
 const COMPANY_TYPE_LABELS: Partial<Record<CompanyType, string>> = {

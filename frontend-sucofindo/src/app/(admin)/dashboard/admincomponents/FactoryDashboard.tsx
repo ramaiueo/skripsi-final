@@ -3,15 +3,13 @@
 import { useEffect, useState } from "react"
 import { useInvoice } from "@/app/hooks/useInvoices"
 import { Invoice } from "@/app/type/types"
-import {
-    IoDocumentTextOutline,
-    IoAlertCircleOutline,
-} from "react-icons/io5"
+import { IoDocumentTextOutline, IoAlertCircleOutline } from "react-icons/io5"
 import DashboardShell from "./dashboard/DashboardShell"
 import { DashboardStatCard } from "./dashboard/DashboardStatCard"
 import DashboardCharts from "./dashboard/DashboardCharts"
 import DashboardQuickLinks from "./dashboard/DashboardQuickLinks"
 import DashboardSkeleton from "./dashboard/DashboardSkeleton"
+import DashboardStockSummary from "./stock/DashboardStockSummary"
 
 type Props = {
     user: { name?: string; role: string; subRole?: string | null }
@@ -69,6 +67,8 @@ function FactoryDashboard({ user, companyId }: Props) {
                     hint="Status FACTORY_DONE"
                 />
             </div>
+
+            <DashboardStockSummary companyId={companyId} />
 
             <DashboardCharts
                 title="Ringkasan operasional"

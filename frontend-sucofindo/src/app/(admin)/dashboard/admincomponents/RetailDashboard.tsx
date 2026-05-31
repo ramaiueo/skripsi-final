@@ -13,6 +13,7 @@ import { DashboardStatCard } from "./dashboard/DashboardStatCard"
 import DashboardCharts from "./dashboard/DashboardCharts"
 import DashboardQuickLinks from "./dashboard/DashboardQuickLinks"
 import DashboardSkeleton from "./dashboard/DashboardSkeleton"
+import DashboardStockSummary from "./stock/DashboardStockSummary"
 
 type Props = {
     user: { name?: string; role: string; subRole?: string | null }
@@ -83,6 +84,8 @@ function RetailDashboard({ user, companyId }: Props) {
                     variant="emerald"
                 />
             </div>
+
+            <DashboardStockSummary companyId={companyId} />
 
             <DashboardCharts
                 data={[

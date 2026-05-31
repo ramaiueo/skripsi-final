@@ -24,6 +24,8 @@ model User {
   subRole         SubRole?
   inChargeOf      InvoicePIC[]
   Tracking        Tracking[]
+  returnRequests  ReturnRequest[] @relation("ReturnInitiator")
+  returnHistories ReturnHistory[]
 }
 
 model InvoicePIC {
@@ -55,6 +57,8 @@ model Product {
   certifications     Certification[]
   labels             Label[]
   Invoice            Invoice[]
+  stockLevels        StockLevel[]
+  stockHistories     StockHistory[]
 }
 
 model Certification {
@@ -68,18 +72,19 @@ model Certification {
 }
 
 model Label {
-  id          String      @id // NAMA-TANGGAL-BATCH-0001 - NAMA-TANGGAL-BATCH-1000
-  qrCode      Json // Gambar QR 
-  status      LabelStatus
-  Product     Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
-  productId   Int
-  Invoice     Invoice     @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  invoiceId   String
-  Penjualan   Penjualan?  @relation(fields: [penjualanId], references: [id], onDelete: SetNull)
-  penjualanId String?
-  trackings   Tracking[]
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  id             String          @id // NAMA-TANGGAL-BATCH-0001 - NAMA-TANGGAL-BATCH-1000
+  qrCode         Json // Gambar QR 
+  status         LabelStatus
+  Product        Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId      Int
+  Invoice        Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  invoiceId      String
+  Penjualan      Penjualan?      @relation(fields: [penjualanId], references: [id], onDelete: SetNull)
+  penjualanId    String?
+  trackings      Tracking[]
+  returnRequests ReturnRequest[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
 }
 
 model Invoice {
@@ -117,6 +122,73 @@ model Company {
   Trackings        Tracking[]
   currentInvoices  Invoice[]       @relation("CurrentCompany")
   incomingInvoices Invoice[]       @relation("NextCompany")
+  stockLevels      StockLevel[]
+  stockHistories   StockHistory[]
+  returnRequests   ReturnRequest[]
+  returnFrom       ReturnHistory[] @relation("ReturnFromCompany")
+  returnTo         ReturnHistory[] @relation("ReturnToCompany")
+}
+
+model ReturnRequest {
+  id          String         @id
+  labelId     String
+  Label       Label          @relation(fields: [labelId], references: [id], onDelete: Cascade)
+  initiatedBy String
+  Initiator   User           @relation("ReturnInitiator", fields: [initiatedBy], references: [id], onDelete: Cascade)
+  companyId   String
+  Company     Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  reason      ReturnReason
+  description String?
+  photoUrl    String?
+  status      ReturnStatus   @default(PENDING)
+  histories   ReturnHistory[]
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+}
+
+model ReturnHistory {
+  id              String        @id @default(cuid())
+  returnRequestId String
+  ReturnRequest   ReturnRequest @relation(fields: [returnRequestId], references: [id], onDelete: Cascade)
+  handledBy       String
+  Handler         User          @relation(fields: [handledBy], references: [id], onDelete: Cascade)
+  fromCompanyId   String
+  FromCompany     Company       @relation("ReturnFromCompany", fields: [fromCompanyId], references: [id], onDelete: Cascade)
+  toCompanyId     String?
+  ToCompany       Company?      @relation("ReturnToCompany", fields: [toCompanyId], references: [id], onDelete: SetNull)
+  notes           String?
+  createdAt       DateTime      @default(now())
+}
+
+model StockLevel {
+  id            String         @id @default(cuid())
+  companyId     String
+  Company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  productId     Int
+  Product       Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity      Int            @default(0)
+  minimumStock  Int            @default(10)
+  maximumStock  Int?
+  updatedAt     DateTime       @updatedAt
+  histories     StockHistory[]
+
+  @@unique([companyId, productId])
+}
+
+model StockHistory {
+  id            String     @id @default(cuid())
+  stockLevelId  String
+  StockLevel    StockLevel @relation(fields: [stockLevelId], references: [id], onDelete: Cascade)
+  companyId     String
+  Company       Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  productId     Int
+  Product       Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  changeAmount  Int
+  quantityAfter Int
+  reason        String
+  labelId       String?
+  trackingId    String?
+  createdAt     DateTime   @default(now())
 }
 
 model Tracking {
@@ -149,6 +221,7 @@ enum LabelStatus {
   // AGENT_TO_RETAIL // barang dikirim ke retail
   ARRIVED_AT_RETAIL // barang sampe di retail
   PURCHASED_BY_CUSTOMER // barang dibeli customer (scan retail)
+  RETURNED // barang diretur / rusak / expired
 }
 
 enum TrackStatus {
@@ -157,6 +230,26 @@ enum TrackStatus {
   AGENT_ACCEPTED
   RETAIL_ACCEPTED
   PURCHASED_BY_CUSTOMER
+  RETURN_INITIATED
+  RETURN_FORWARDED
+  RETURN_COMPLETED
+  RETURN_REJECTED
+}
+
+enum ReturnReason {
+  DAMAGED
+  EXPIRED
+  WRONG_PRODUCT
+  OTHER
+}
+
+enum ReturnStatus {
+  PENDING
+  IN_TRANSIT_TO_AGENT
+  IN_TRANSIT_TO_DISTRIBUTOR
+  IN_TRANSIT_TO_FACTORY
+  COMPLETED
+  REJECTED
 }
 
 enum Role {

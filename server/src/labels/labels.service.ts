@@ -25,10 +25,14 @@ import { DeleteLabelResponseDto } from './dto/response/delete-response.dto';
 import { UserRequest } from 'src/users/entities/UserRequest.dto';
 import { BuyDto } from './dto/request/buy.dto';
 import { BulkBuyDto } from './dto/request/bulkBuy.dto';
+import { StockLevelService } from 'src/stock-level/stock-level.service';
 
 @Injectable()
 export class LabelsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly stockLevelService: StockLevelService,
+  ) {}
   // create(createLabelDto: CreateLabelDto) {
   //   return 'This action adds a new label';
   // }
@@ -190,7 +194,7 @@ export class LabelsService {
           },
         });
 
-        await tx.tracking.create({
+        const tracking = await tx.tracking.create({
           data: {
             userId: user.id,
             companyType: CompanyType.CONSUMER,
@@ -200,6 +204,13 @@ export class LabelsService {
             labelId: label.id,
             companyId: user.companyId,
           },
+        });
+
+        await this.stockLevelService.applyStockForTrackingStatus(tx, {
+          labelId: label.id,
+          newStatus: LabelStatus.PURCHASED_BY_CUSTOMER,
+          receiverCompanyId: user.companyId,
+          trackingId: tracking.id,
         });
 
         results.push(
@@ -261,7 +272,7 @@ export class LabelsService {
             penjualanId: penjualan.id,
           },
         });
-        await tx.tracking.create({
+        const tracking = await tx.tracking.create({
           data: {
             userId: user.id,
             companyType: 'CONSUMER',
@@ -271,6 +282,13 @@ export class LabelsService {
             labelId: id,
             companyId: user.companyId,
           },
+        });
+
+        await this.stockLevelService.applyStockForTrackingStatus(tx, {
+          labelId: id,
+          newStatus: LabelStatus.PURCHASED_BY_CUSTOMER,
+          receiverCompanyId: user.companyId,
+          trackingId: tracking.id,
         });
         return update;
       });
@@ -303,7 +321,7 @@ export class LabelsService {
         );
       }
       const userData = await this.prisma.user.findUnique({
-        where: { id },
+        where: { id: user.id },
         select: { companyId: true },
       });
       if (
@@ -356,7 +374,7 @@ export class LabelsService {
               type = CompanyType.RETAIL;
             }
           }
-          await tx.tracking.create({
+          const tracking = await tx.tracking.create({
             data: {
               userId: user.id,
               companyType: type,
@@ -367,6 +385,15 @@ export class LabelsService {
               companyId: userData!.companyId!,
             },
           });
+
+          if (updateLabelDto.status) {
+            await this.stockLevelService.applyStockForTrackingStatus(tx, {
+              labelId: id,
+              newStatus: updateLabelDto.status,
+              receiverCompanyId: userData!.companyId!,
+              trackingId: tracking.id,
+            });
+          }
         }
         return update;
       });

@@ -28,10 +28,14 @@ import {
   generateInvoicePdf,
   InvoicePdfData,
 } from './invoice-pdf.generator';
+import { StockLevelService } from 'src/stock-level/stock-level.service';
 
 @Injectable()
 export class InvoicesService {
-  constructor(private readonly prisma: PrismaService) { }
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly stockLevelService: StockLevelService,
+  ) {}
   create(
     createInvoiceDto: CreateInvoiceDto,
     user: UserRequest,
@@ -150,6 +154,13 @@ export class InvoicesService {
             userId,
             invoiceId,
           },
+        });
+
+        await this.stockLevelService.incrementOnLabelGeneration(tx, {
+          companyId: user.companyId,
+          productId,
+          amount: totalLabel,
+          invoiceId,
         });
 
         const result = await tx.invoice.findUnique({
@@ -401,8 +412,8 @@ export class InvoicesService {
           }
 
           await Promise.all(
-            invoice.labelIds.map(async (label) =>
-              tx.tracking.create({
+            invoice.labelIds.map(async (label) => {
+              const tracking = await tx.tracking.create({
                 data: {
                   userId: user.id,
                   companyType: companyData.type,
@@ -412,8 +423,17 @@ export class InvoicesService {
                   labelId: label,
                   companyId: user.companyId,
                 },
-              }),
-            ),
+              });
+
+              if (updateInvoiceDto.status) {
+                await this.stockLevelService.applyStockForTrackingStatus(tx, {
+                  labelId: label,
+                  newStatus: updateInvoiceDto.status,
+                  receiverCompanyId: user.companyId,
+                  trackingId: tracking.id,
+                });
+              }
+            }),
           );
         }
 

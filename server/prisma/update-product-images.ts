@@ -6,53 +6,63 @@ import { PrismaClient } from '@prisma/client';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as https from 'https';
+import * as http from 'http';
 
 const UPLOAD_DIR = path.join(__dirname, '..', 'uploads', 'image');
 
-/** Unsplash — gambar bebas pakai untuk demo/prototipe */
+/** Gambar bebas pakai untuk demo/prototipe (Unsplash & Pexels) */
 const PRODUCT_IMAGES: Record<string, { url: string; filename: string }> = {
   'Sepatu Sprint 2X86U': {
-    url: 'https://images.unsplash.com/photo-1606107557195-0aefdd9c5b83?w=800&q=80',
-    filename: 'product-sprint-running.png',
+    url: 'https://images.unsplash.com/photo-1608231387042-66d1773070a5?w=800&q=80&auto=format&fit=crop',
+    filename: 'product-sprint-running.jpg',
   },
   'Sepatu Lari Velocity K941': {
-    url: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80',
-    filename: 'product-velocity-running.png',
+    url: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80&auto=format&fit=crop',
+    filename: 'product-velocity-running.jpg',
   },
   'Sandal Jelajah Comfort S210': {
-    url: 'https://images.unsplash.com/photo-1603487742131-416a4d4f690f?w=800&q=80',
-    filename: 'product-sandal-jelajah.png',
+    url: 'https://images.pexels.com/photos/19090/pexels-photo.jpg?auto=compress&cs=tinysrgb&w=800',
+    filename: 'product-sandal-jelajah.jpg',
   },
   'Sepatu Formal Oxford M520': {
-    url: 'https://images.unsplash.com/photo-1614252238956-bfd86e2071ec?w=800&q=80',
-    filename: 'product-formal-oxford.png',
+    url: 'https://images.pexels.com/photos/298845/pexels-photo-298845.jpeg?auto=compress&cs=tinysrgb&w=800',
+    filename: 'product-formal-oxford.jpg',
   },
   'Sneaker Urban Street U774': {
-    url: 'https://images.unsplash.com/photo-1595950653106-6c9ebd614d2a?w=800&q=80',
-    filename: 'product-sneaker-urban.png',
+    url: 'https://images.pexels.com/photos/2529148/pexels-photo-2529148.jpeg?auto=compress&cs=tinysrgb&w=800',
+    filename: 'product-sneaker-urban.jpg',
   },
   'Sepatu Hiking Terra H388': {
-    url: 'https://images.unsplash.com/photo-1520639888713-785113c4c371?w=800&q=80',
-    filename: 'product-hiking-terra.png',
+    url: 'https://images.pexels.com/photos/977797/pexels-photo-977797.jpeg?auto=compress&cs=tinysrgb&w=800',
+    filename: 'product-hiking-terra.jpg',
   },
   'Sandal Slide Premium W102': {
-    url: 'https://images.unsplash.com/photo-1627225924765-ef0ad43ad6be?w=800&q=80',
-    filename: 'product-sandal-slide.png',
+    url: 'https://images.pexels.com/photos/1598505/pexels-photo-1598505.jpeg?auto=compress&cs=tinysrgb&w=800',
+    filename: 'product-sandal-slide.jpg',
   },
 };
 
 function downloadFile(url: string, dest: string): Promise<void> {
   return new Promise((resolve, reject) => {
+    const client = url.startsWith('https') ? https : http;
     const file = fs.createWriteStream(dest);
-    https
+
+    client
       .get(url, { headers: { 'User-Agent': 'ChainTrack-Seed/1.0' } }, (res) => {
-        if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        if (
+          res.statusCode &&
+          res.statusCode >= 300 &&
+          res.statusCode < 400 &&
+          res.headers.location
+        ) {
           file.close();
+          fs.unlink(dest, () => undefined);
           downloadFile(res.headers.location, dest).then(resolve).catch(reject);
           return;
         }
         if (res.statusCode !== 200) {
           file.close();
+          fs.unlink(dest, () => undefined);
           reject(new Error(`HTTP ${res.statusCode} for ${url}`));
           return;
         }
@@ -66,14 +76,21 @@ function downloadFile(url: string, dest: string): Promise<void> {
   });
 }
 
+function mimetypeFor(filename: string): string {
+  const ext = path.extname(filename).toLowerCase();
+  if (ext === '.png') return 'image/png';
+  if (ext === '.webp') return 'image/webp';
+  return 'image/jpeg';
+}
+
 function buildImageMeta(filename: string, size: number) {
-  const relPath = `uploads/image/${filename}`.replace(/\//g, path.sep);
+  const relPath = path.join('uploads', 'image', filename);
   return [
     {
       path: relPath,
       size,
       filename,
-      mimetype: 'image/png',
+      mimetype: mimetypeFor(filename),
     },
   ];
 }
@@ -109,7 +126,9 @@ async function main() {
       data: { image: imageMeta as object },
     });
 
-    console.log(`  ✓ disimpan → ${spec.filename} (${(stat.size / 1024).toFixed(0)} KB)\n`);
+    console.log(
+      `  ✓ disimpan → ${spec.filename} (${(stat.size / 1024).toFixed(0)} KB)\n`,
+    );
   }
 
   console.log('Selesai — refresh List Product di browser.');

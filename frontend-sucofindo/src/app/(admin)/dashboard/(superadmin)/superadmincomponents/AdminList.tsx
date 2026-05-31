@@ -19,6 +19,12 @@ import Pagination from "../../admincomponents/Pagination"
 import { User } from "@/app/type/types"
 import { useUser } from "@/app/hooks/useUser"
 import { useCompany } from "@/app/hooks/useCompany"
+import { useAuth } from "@/app/(admin)/dashboard/admincomponents/AuthProvider"
+
+function isCurrentUser(targetId: string, currentId?: string | null): boolean {
+    if (!currentId) return false
+    return String(targetId) === String(currentId)
+}
 
 const ROLE_FILTERS = [
     { value: "all", label: "Semua" },
@@ -104,6 +110,7 @@ function AdminCardSkeleton() {
 const AdminList = () => {
     const { users, fetchUsersAdmin, deleteUser, loading } = useUser()
     const { companies, fetchCompanies } = useCompany()
+    const { user: currentUser } = useAuth()
 
     const [showSuccess, setShowSuccess] = useState(false)
     const [successMessage, setSuccessMessage] = useState("")
@@ -161,6 +168,12 @@ const AdminList = () => {
     }, [searchQuery, selectedRole])
 
     const handleDelete = async (user: User) => {
+        if (isCurrentUser(user.id, currentUser?.id)) {
+            setSuccessMessage("Anda tidak dapat menghapus akun sendiri.")
+            setShowSuccess(true)
+            return
+        }
+
         const ok = window.confirm(
             `Hapus admin "${user.name}"? Tindakan ini tidak dapat dibatalkan.`
         )
@@ -273,6 +286,7 @@ const AdminList = () => {
                         const companyName =
                             companyNameMap[user.companyId] ?? "—"
                         const isDeleting = deletingId === user.id
+                        const isSelf = isCurrentUser(user.id, currentUser?.id)
 
                         return (
                             <article
@@ -325,15 +339,24 @@ const AdminList = () => {
                                             <IoCreateOutline className="h-4 w-4" />
                                             Edit
                                         </Link>
-                                        <button
-                                            type="button"
-                                            onClick={() => handleDelete(user)}
-                                            disabled={isDeleting}
-                                            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-50 text-sm font-semibold text-red-600 border border-red-100 hover:bg-red-600 hover:text-white hover:border-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                        >
-                                            <IoTrashOutline className="h-4 w-4" />
-                                            {isDeleting ? "..." : "Hapus"}
-                                        </button>
+                                        {isSelf ? (
+                                            <span
+                                                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium text-slate-500"
+                                                title="Akun yang sedang login tidak dapat dihapus"
+                                            >
+                                                Akun Anda
+                                            </span>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDelete(user)}
+                                                disabled={isDeleting}
+                                                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-50 text-sm font-semibold text-red-600 border border-red-100 hover:bg-red-600 hover:text-white hover:border-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                            >
+                                                <IoTrashOutline className="h-4 w-4" />
+                                                {isDeleting ? "..." : "Hapus"}
+                                            </button>
+                                        )}
                                     </div>
                                 </div>
                             </article>

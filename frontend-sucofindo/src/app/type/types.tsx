@@ -143,3 +143,31 @@ export interface Penjualan {
     paymentMethod: string;
     createdAt: string;
 }
+
+export type StockStatus = "aman" | "menipis" | "kritis"
+
+export interface StockLevel {
+    id: string;
+    companyId: string;
+    productId: number;
+    quantity: number;
+    minimumStock: number;
+    maximumStock?: number | null;
+    updatedAt: string;
+    productName?: string;
+    companyName?: string;
+    status: StockStatus;
+}
+
+export interface StockHistory {
+    id: string;
+    companyId: string;
+    productId: number;
+    changeAmount: number;
+    quantityAfter: number;
+    reason: string;
+    labelId?: string | null;
+    trackingId?: string | null;
+    createdAt: string;
+    productName?: string;
+}

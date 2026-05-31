@@ -9,13 +9,13 @@ import * as path from 'path';
 const UPLOAD_DIR = path.join(__dirname, '..', 'uploads', 'image');
 
 const PRODUCT_FILES: Record<string, string> = {
-  'Sepatu Sprint 2X86U': 'product-sprint-running.png',
-  'Sepatu Lari Velocity K941': 'product-velocity-running.png',
-  'Sandal Jelajah Comfort S210': 'product-sandal-jelajah.png',
-  'Sepatu Formal Oxford M520': 'product-formal-oxford.png',
-  'Sneaker Urban Street U774': 'product-sneaker-urban.png',
-  'Sepatu Hiking Terra H388': 'product-hiking-terra.png',
-  'Sandal Slide Premium W102': 'product-sandal-slide.png',
+  'Sepatu Sprint 2X86U': 'product-sprint-running.jpg',
+  'Sepatu Lari Velocity K941': 'product-velocity-running.jpg',
+  'Sandal Jelajah Comfort S210': 'product-sandal-jelajah.jpg',
+  'Sepatu Formal Oxford M520': 'product-formal-oxford.jpg',
+  'Sneaker Urban Street U774': 'product-sneaker-urban.jpg',
+  'Sepatu Hiking Terra H388': 'product-hiking-terra.jpg',
+  'Sandal Slide Premium W102': 'product-sandal-slide.jpg',
 };
 
 const prisma = new PrismaClient();
@@ -29,13 +29,16 @@ async function main() {
     }
 
     const stat = fs.statSync(fullPath);
-    const relPath = `uploads\\image\\${filename}`;
+    const relPath = path.join('uploads', 'image', filename);
+    const ext = path.extname(filename).toLowerCase();
+    const mimetype =
+      ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
     const imageMeta = [
       {
         path: relPath,
         size: stat.size,
         filename,
-        mimetype: 'image/png',
+        mimetype,
       },
     ];
 

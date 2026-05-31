@@ -5,17 +5,49 @@ import Link from "next/link"
 import React, { useEffect, useState } from "react"
 import { useTrackings } from "@/app/hooks/useTrackings"
 import { useLabels } from "@/app/hooks/useLabels"
+import { getImageUrl } from "@/app/lib/path"
+
+const RETURN_STATUSES = [
+    "RETURN_INITIATED",
+    "RETURN_FORWARDED",
+    "RETURN_COMPLETED",
+    "RETURN_REJECTED",
+]
 
 function TrackCard({
     track,
 }: {
-    track: { title: string; createdAt: string; description: string }
+    track: {
+        title: string
+        createdAt: string
+        description: string
+        status?: string
+    }
 }) {
+    const isReturnEvent =
+        track.status && RETURN_STATUSES.includes(track.status)
+
+    const photoMatch = track.description.match(
+        /Foto bukti: (uploads\/returns\/[^\s|]+)/
+    )
+    const photoPath = photoMatch?.[1]
+
     return (
-        <div className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5">
+        <div
+            className={`rounded-lg border p-4 sm:p-5 ${
+                isReturnEvent
+                    ? "border-amber-200 bg-amber-50/50"
+                    : "border-slate-200 bg-white"
+            }`}
+        >
             <h3 className="text-base font-semibold text-slate-900">
                 {track.title}
             </h3>
+            {isReturnEvent && (
+                <span className="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+                    Return
+                </span>
+            )}
             <p className="mt-1 text-sm text-slate-500">
                 {new Date(track.createdAt).toLocaleString("id-ID", {
                     dateStyle: "medium",
@@ -23,8 +55,23 @@ function TrackCard({
                 })}
             </p>
             <p className="mt-3 text-sm leading-relaxed text-slate-700">
-                {track.description}
+                {track.description.replace(/Foto bukti: uploads\/returns\/[^\s|]+/, "").replace(/\s*\|\s*$/, "").trim() ||
+                    track.description}
             </p>
+            {photoPath && (
+                <a
+                    href={getImageUrl(photoPath)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-3 inline-block"
+                >
+                    <img
+                        src={getImageUrl(photoPath)}
+                        alt="Foto bukti return"
+                        className="max-h-40 rounded-lg border border-slate-200 object-cover"
+                    />
+                </a>
+            )}
         </div>
     )
 }

@@ -12,6 +12,8 @@ import {
     IoReceiptOutline,
     IoBagOutline,
     IoPersonAddOutline,
+    IoReturnDownBackOutline,
+    IoStatsChartOutline,
 } from "react-icons/io5"
 
 export type QuickLinkItem = {
@@ -65,6 +67,30 @@ const superAdmin: QuickLinkItem[] = [
         accent: "emerald",
     },
 ]
+
+const stockLink = (): QuickLinkItem => ({
+    href: "/dashboard/stok-barang",
+    label: "Stok Barang",
+    description: "Inventory management per produk",
+    icon: IoCubeOutline,
+    accent: "cyan",
+})
+
+const returnLink = (): QuickLinkItem => ({
+    href: "/dashboard/return",
+    label: "Return Barang",
+    description: "Kelola return barang rusak/expired",
+    icon: IoReturnDownBackOutline,
+    accent: "rose",
+})
+
+const defectReportLink = (): QuickLinkItem => ({
+    href: "/dashboard/laporan-defect",
+    label: "Laporan Defect",
+    description: "Analisis return & defect produk",
+    icon: IoStatsChartOutline,
+    accent: "amber",
+})
 
 const factoryOps: QuickLinkItem[] = [
     {
@@ -202,7 +228,10 @@ export function getQuickLinksForUser(user: {
     }
 
     if (user.role === "FACTORY") {
-        sections.push({ section: "Operasional Pabrik", links: factoryOps })
+        sections.push({
+            section: "Operasional Pabrik",
+            links: [...factoryOps, stockLink(), returnLink(), defectReportLink()],
+        })
         if (user.subRole === "ADMIN") {
             sections.push({
                 section: "Manajemen",
@@ -213,7 +242,10 @@ export function getQuickLinksForUser(user: {
     }
 
     if (user.role === "DISTRIBUTOR") {
-        sections.push({ section: "Distributor", links: distributorOps() })
+        sections.push({
+            section: "Distributor",
+            links: [...distributorOps(), stockLink(), returnLink()],
+        })
         if (user.subRole === "ADMIN") {
             sections.push({
                 section: "Manajemen",
@@ -224,7 +256,10 @@ export function getQuickLinksForUser(user: {
     }
 
     if (user.role === "AGENT") {
-        sections.push({ section: "Agen", links: agentOps() })
+        sections.push({
+            section: "Agen",
+            links: [...agentOps(), stockLink(), returnLink()],
+        })
         if (user.subRole === "ADMIN") {
             sections.push({
                 section: "Manajemen",
@@ -235,7 +270,10 @@ export function getQuickLinksForUser(user: {
     }
 
     if (user.role === "RETAIL") {
-        sections.push({ section: "Retail", links: retailOps() })
+        sections.push({
+            section: "Retail",
+            links: [...retailOps(), stockLink(), returnLink()],
+        })
         if (user.subRole === "ADMIN") {
             sections.push({
                 section: "Manajemen",

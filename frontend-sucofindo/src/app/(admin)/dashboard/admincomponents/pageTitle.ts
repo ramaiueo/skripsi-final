@@ -24,6 +24,8 @@ const PAGE_RULES: { match: (path: string) => boolean; title: string }[] = [
     { match: (p) => /\/manage-user\/[^/]+\/[^/]+\/update$/.test(p), title: "Edit User" },
     { match: (p) => p.startsWith("/dashboard/manage-user"), title: "Manage User" },
 
+    { match: (p) => p.startsWith("/dashboard/stok-barang"), title: "Stok Barang" },
+
     // Factory
     { match: (p) => /\/print-label\/[^/]+$/.test(p), title: "Detail Print Label" },
     { match: (p) => p.startsWith("/dashboard/print-label"), title: "Print Label Barang" },
@@ -57,6 +59,8 @@ const PAGE_RULES: { match: (path: string) => boolean; title: string }[] = [
     { match: (p) => p.startsWith("/dashboard/list-barang"), title: "List Barang" },
     { match: (p) => p.includes("penjualan-customer/create"), title: "Buat Penjualan" },
     { match: (p) => p.startsWith("/dashboard/penjualan-customer"), title: "Penjualan Customer" },
+    { match: (p) => p.startsWith("/dashboard/return"), title: "Return Barang" },
+    { match: (p) => p.startsWith("/dashboard/laporan-defect"), title: "Laporan Defect" },
 ]
 
 export function getDashboardPageTitle(pathname: string): string {

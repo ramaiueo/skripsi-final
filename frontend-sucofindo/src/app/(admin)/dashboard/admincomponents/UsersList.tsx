@@ -13,7 +13,13 @@ import SearchProducts from "./SearchProducts"
 import Pagination from "./Pagination"
 import { useParams } from "next/navigation"
 import { useUser } from "@/app/hooks/useUser"
+import { useAuth } from "@/app/(admin)/dashboard/admincomponents/AuthProvider"
 import { formatUserRoleLabel } from "./pageTitle"
+
+function isCurrentUser(targetId: string, currentId?: string | null): boolean {
+    if (!currentId) return false
+    return String(targetId) === String(currentId)
+}
 
 const ROLE_LABELS: Record<string, string> = {
     FACTORY: "Factory",
@@ -26,6 +32,7 @@ const UserLists = () => {
     const params = useParams()
     const role = params.role as string
     const { users, fetchUsers, deleteUser } = useUser()
+    const { user: currentUser } = useAuth()
     const [companyId, setCompanyId] = useState<string | null>(null)
     const [showSuccess, setShowSuccess] = useState(false)
     const [successMessage, setSuccessMessage] = useState("")
@@ -69,6 +76,11 @@ const UserLists = () => {
     }, [filteredUsers, currentPage, itemsPerPage])
 
     const handleDelete = async (id: string) => {
+        if (isCurrentUser(id, currentUser?.id)) {
+            setSuccessMessage("Anda tidak dapat menghapus akun sendiri.")
+            setShowSuccess(true)
+            return
+        }
         try {
             await deleteUser(id)
             setSuccessMessage("User berhasil dihapus")
@@ -119,7 +131,9 @@ const UserLists = () => {
 
             {displayedUsers.length > 0 ? (
                 <div className="space-y-3">
-                    {displayedUsers.map((user) => (
+                    {displayedUsers.map((user) => {
+                        const isSelf = isCurrentUser(user.id, currentUser?.id)
+                        return (
                         <div
                             key={user.id}
                             className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between"
@@ -155,18 +169,27 @@ const UserLists = () => {
                                     <IoCreateOutline className="h-4 w-4" />
                                     Edit
                                 </Link>
-                                <button
-                                    type="button"
-                                    onClick={() => handleDelete(user.id)}
-                                    className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-red-700"
-                                    aria-label={`Hapus ${user.name}`}
-                                >
-                                    <IoTrashOutline className="h-4 w-4" />
-                                    Hapus
-                                </button>
+                                {isSelf ? (
+                                    <span
+                                        className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-medium text-slate-500"
+                                        title="Akun yang sedang login tidak dapat dihapus"
+                                    >
+                                        Akun Anda
+                                    </span>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleDelete(user.id)}
+                                        className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-red-700"
+                                        aria-label={`Hapus ${user.name}`}
+                                    >
+                                        <IoTrashOutline className="h-4 w-4" />
+                                        Hapus
+                                    </button>
+                                )}
                             </div>
                         </div>
-                    ))}
+                    )})}
                 </div>
             ) : (
                 <p className="rounded-2xl border border-dashed border-slate-300 bg-white/80 py-12 text-center text-sm font-medium text-slate-600">
