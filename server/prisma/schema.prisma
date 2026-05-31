@@ -1,0 +1,189 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String          @id @default(cuid())
+  name            String
+  email           String          @unique
+  password        String
+  companyId       String?
+  Company         Company?        @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  role            Role
+  subRole         SubRole?
+  inChargeOf      InvoicePIC[]
+  Tracking        Tracking[]
+}
+
+model InvoicePIC {
+  userId    String
+  invoiceId String
+
+  User    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  Invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@id([userId, invoiceId])
+}
+
+model Category {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  label     String
+  createdAt DateTime @default(now())
+}
+
+model Product {
+  id                 Int                 @id @default(autoincrement())
+  name               String
+  description        String
+  image              Json // Foto Produknya
+  price              Int
+  companyId          String
+  Company            Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  category           String[]
+  certifications     Certification[]
+  labels             Label[]
+  Invoice            Invoice[]
+}
+
+model Certification {
+  id        String   @id @default(cuid())
+  name      String
+  expired   DateTime
+  details   String
+  document  Json?
+  Product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId Int
+}
+
+model Label {
+  id          String      @id // NAMA-TANGGAL-BATCH-0001 - NAMA-TANGGAL-BATCH-1000
+  qrCode      Json // Gambar QR 
+  status      LabelStatus
+  Product     Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId   Int
+  Invoice     Invoice     @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  invoiceId   String
+  Penjualan   Penjualan?  @relation(fields: [penjualanId], references: [id], onDelete: SetNull)
+  penjualanId String?
+  trackings   Tracking[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+model Invoice {
+  id        String       @id // INVOICE-001
+  PICs      InvoicePIC[]
+  labels    Label[]
+  qrCode    Json // Gambar QR
+  status    LabelStatus  @default(FACTORY_DONE)
+  Product   Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId Int
+  companyId String // current owner
+  Company   Company      @relation("CurrentCompany", fields: [companyId], references: [id], onDelete: Cascade)
+
+  nextCompanyId String? // next company
+  nextCompany   Company? @relation("NextCompany", fields: [nextCompanyId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Penjualan {
+  id            String        @id @default(cuid())
+  labels        Label[]
+  totalHarga    Int
+  paymentMethod PaymentMethod
+  createdAt     DateTime      @default(now())
+}
+
+model Company {
+  id               String          @id @default(cuid())
+  name             String
+  type             CompanyType
+  Users            User[]
+  Products         Product[]
+  Trackings        Tracking[]
+  currentInvoices  Invoice[]       @relation("CurrentCompany")
+  incomingInvoices Invoice[]       @relation("NextCompany")
+}
+
+model Tracking {
+  id          String      @id @default(cuid())
+  userId      String?
+  pic         User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  companyType CompanyType
+  title       String
+  description String
+  status      TrackStatus
+  createdAt   DateTime    @default(now())
+  Label       Label       @relation(fields: [labelId], references: [id], onDelete: Cascade)
+  labelId     String
+  companyId   String?
+  Company     Company?    @relation(fields: [companyId], references: [id], onDelete: SetNull)
+}
+
+enum LabelStatus {
+  FACTORY_DONE // produk selesai
+  WAITING_DISTRIBUTOR // menunggu distributor
+  DISTRIBUTOR_ACCEPTED // distributor accept tapi belum diambil
+  // DISTRIBUTOR_PICKED_UP // distributor bawa udah diambil
+  //ARRIVED_AT_DISTRIBUTOR // barang nyampe milih agent
+  WAITING_AGENT
+  AGENT_ACCEPTED // agent accept belum diambil
+  // DISTRIBUTOR_TO_AGENT // barang dikirim ke agent
+  // ARRIVED_AT_AGENT // barang sampe di agent milih retail
+  WAITING_RETAIL
+  RETAIL_ACCEPTED // retail accept belum diambil
+  // AGENT_TO_RETAIL // barang dikirim ke retail
+  ARRIVED_AT_RETAIL // barang sampe di retail
+  PURCHASED_BY_CUSTOMER // barang dibeli customer (scan retail)
+}
+
+enum TrackStatus {
+  FACTORY_DONE
+  DISTRIBUTOR_ACCEPTED
+  AGENT_ACCEPTED
+  RETAIL_ACCEPTED
+  PURCHASED_BY_CUSTOMER
+}
+
+enum Role {
+  SUPERADMIN
+  CONSUMER
+  FACTORY
+  DISTRIBUTOR
+  AGENT
+  RETAIL
+}
+
+enum CompanyType {
+  FACTORY
+  DISTRIBUTOR
+  AGENT
+  RETAIL
+  CONSUMER
+}
+
+enum SubRole {
+  ADMIN
+  USER
+}
+
+enum PaymentMethod {
+  QRIS
+  TRANSFER
+  CASH
+}
+
