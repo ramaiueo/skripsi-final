@@ -87,7 +87,112 @@ export class ReturnResponseDto {
   histories?: ReturnHistoryResponseDto[];
 }
 
+export class ReturnRoleNoteDto {
+  @ApiResponseProperty()
+  @Expose()
+  role: string;
+
+  @ApiResponseProperty()
+  @Expose()
+  roleLabel: string;
+
+  @ApiResponseProperty()
+  @Expose()
+  action: string;
+
+  @ApiResponseProperty()
+  @Expose()
+  notes: string | null;
+
+  @ApiResponseProperty()
+  @Expose()
+  handlerName: string | null;
+
+  @ApiResponseProperty()
+  @Expose()
+  createdAt: Date;
+}
+
+export class ReturnAttemptDetailDto {
+  @ApiResponseProperty()
+  @Expose()
+  id: string;
+
+  @ApiResponseProperty()
+  @Expose()
+  reason: ReturnReason;
+
+  @ApiResponseProperty()
+  @Expose()
+  description: string | null;
+
+  @ApiResponseProperty()
+  @Expose()
+  status: ReturnStatus;
+
+  @ApiResponseProperty()
+  @Expose()
+  photoUrl: string | null;
+
+  @ApiResponseProperty()
+  @Expose()
+  hasPhoto: boolean;
+
+  @ApiResponseProperty()
+  @Expose()
+  createdAt: Date;
+
+  @ApiResponseProperty()
+  @Expose()
+  retailCompanyName: string | null;
+
+  @ApiResponseProperty()
+  @Expose()
+  initiatorName: string | null;
+
+  @ApiResponseProperty({ type: [ReturnRoleNoteDto] })
+  @Expose()
+  @Type(() => ReturnRoleNoteDto)
+  roleNotes: ReturnRoleNoteDto[];
+}
+
+export class ReturnCaseDetailDto {
+  @ApiResponseProperty()
+  @Expose()
+  labelId: string;
+
+  @ApiResponseProperty()
+  @Expose()
+  productId: number;
+
+  @ApiResponseProperty()
+  @Expose()
+  productName: string;
+
+  @ApiResponseProperty()
+  @Expose()
+  attemptCount: number;
+
+  @ApiResponseProperty()
+  @Expose()
+  latestStatus: ReturnStatus;
+
+  @ApiResponseProperty({ type: [ReturnAttemptDetailDto] })
+  @Expose()
+  @Type(() => ReturnAttemptDetailDto)
+  attempts: ReturnAttemptDetailDto[];
+}
+
 export class ReturnAnalyticsResponseDto {
+  @ApiResponseProperty()
+  @Expose()
+  totalUniqueLabels: number;
+
+  @ApiResponseProperty()
+  @Expose()
+  totalAttempts: number;
+
+  /** @deprecated gunakan totalUniqueLabels */
   @ApiResponseProperty()
   @Expose()
   totalReturns: number;
@@ -103,6 +208,11 @@ export class ReturnAnalyticsResponseDto {
   @ApiResponseProperty()
   @Expose()
   returnsByMonth: { month: string; count: number }[];
+
+  @ApiResponseProperty({ type: [ReturnCaseDetailDto] })
+  @Expose()
+  @Type(() => ReturnCaseDetailDto)
+  returnCases: ReturnCaseDetailDto[];
 }
 
 export class UploadPhotoResponseDto {

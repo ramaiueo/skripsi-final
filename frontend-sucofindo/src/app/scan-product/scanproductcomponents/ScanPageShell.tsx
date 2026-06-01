@@ -13,7 +13,9 @@ export default function ScanPageShell({
             <NavbarComponentsHome />
             <main className="min-h-screen bg-slate-50 pt-28 pb-16 md:pb-24">
                 <div className="px-4 lg:px-8">
-                    <div className="container mx-auto max-w-6xl">{children}</div>
+                    <div className="container mx-auto max-w-6xl text-slate-900">
+                        {children}
+                    </div>
                 </div>
             </main>
         </>

@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
@@ -14,6 +15,10 @@ export function handlePrismaError(
   entityName = 'Record',
   id?: number | string,
 ): never {
+  if (error instanceof HttpException) {
+    throw error;
+  }
+
   if (error instanceof PrismaClientKnownRequestError) {
     switch (error.code) {
       case 'P2002': // unique constraint violation

@@ -49,7 +49,7 @@ function FactoryDashboard({ user, companyId }: Props) {
             role={user.role}
             subRole={user.subRole}
             title="Dashboard Pabrik"
-            subtitle="Label QR, pengecekkan barang, dan pengiriman ke distributor"
+            subtitle="QC checklist, label QR, pengecekkan, dan pengiriman ke distributor"
         >
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <DashboardStatCard

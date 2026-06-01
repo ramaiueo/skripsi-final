@@ -43,6 +43,12 @@ const factoryMenus: MenuGroup[] = [
                 href: "/dashboard/print-label",
             },
             {
+                icon: "/assets/icons/certificate.svg",
+                alt: "QC Checklist",
+                label: "QC Checklist",
+                href: "/dashboard/qc-checklist",
+            },
+            {
                 icon: "/assets/icons/pengecekkan-barang.svg",
                 alt: "Pengecekkan Barang",
                 label: "Pengecekkan Barang",

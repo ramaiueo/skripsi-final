@@ -15,17 +15,14 @@ const STATS = [
     {
         icon: IoShieldCheckmark,
         label: "Blockchain",
-        desc: "Data anti-tamper",
     },
     {
         icon: IoGitNetworkOutline,
         label: "Rantai distribusi",
-        desc: "Pabrik ke konsumen",
     },
     {
         icon: IoQrCodeOutline,
         label: "QR tracking",
-        desc: "Scan instan",
     },
 ] as const
 
@@ -86,10 +83,6 @@ export default function SignInExperience({
                         <h2 className="text-3xl font-bold tracking-tight text-blue-950 xl:text-4xl">
                             ChainTrack
                         </h2>
-                        <p className="mt-3 max-w-xs text-[15px] leading-relaxed text-slate-600">
-                            Kendali rantai pasok pangan — transparan, aman, dan
-                            siap audit.
-                        </p>
                     </div>
 
                     <ul className="relative mt-10 space-y-2.5">

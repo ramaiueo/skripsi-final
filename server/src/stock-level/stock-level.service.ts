@@ -4,7 +4,26 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { LabelStatus, Prisma, Role } from '@prisma/client';
+import {
+  LabelStatus,
+  Prisma,
+  ReturnReason,
+  ReturnStatus,
+  Role,
+} from '@prisma/client';
+
+const RETURN_REASON_LABELS: Record<ReturnReason, string> = {
+  DAMAGED: 'rusak',
+  EXPIRED: 'kadaluarsa',
+  WRONG_PRODUCT: 'salah produk',
+  OTHER: 'lainnya',
+};
+
+type ProductStockBreakdown = {
+  ready: number;
+  inReturnTransit: number;
+  returnCompletedAtFactory: number;
+};
 import { PrismaService } from 'src/prisma/prisma.service';
 import { UserRequest } from 'src/users/entities/UserRequest.dto';
 import { handlePrismaError } from 'src/common/utils/prisma-exception.util';
@@ -154,6 +173,99 @@ export class StockLevelService {
       labelId: params.labelId,
       trackingId: params.trackingId,
     });
+  }
+
+  async applyReturnInitiated(
+    tx: TxClient,
+    params: {
+      companyId: string;
+      productId: number;
+      labelId: string;
+      returnReason: ReturnReason;
+    },
+  ) {
+    await this.upsertAndAdjust(tx, {
+      companyId: params.companyId,
+      productId: params.productId,
+      changeAmount: -1,
+      reason: `Laporan return (${RETURN_REASON_LABELS[params.returnReason]}) — stok retail berkurang, barang dikirim ke agent · ${params.labelId}`,
+      labelId: params.labelId,
+    });
+  }
+
+  async applyReturnRejected(
+    tx: TxClient,
+    params: {
+      companyId: string;
+      productId: number;
+      labelId: string;
+      rejectedByRole: Role;
+      notes: string;
+    },
+  ) {
+    await this.upsertAndAdjust(tx, {
+      companyId: params.companyId,
+      productId: params.productId,
+      changeAmount: 1,
+      reason: `Return ditolak oleh ${params.rejectedByRole} — barang kembali ke inventori retail · ${params.labelId}. Catatan: ${params.notes}`,
+      labelId: params.labelId,
+    });
+  }
+
+  async applyReturnCompleted(
+    tx: TxClient,
+    params: {
+      factoryCompanyId: string;
+      productId: number;
+      labelId: string;
+      returnReason: ReturnReason;
+    },
+  ) {
+    await this.upsertAndAdjust(tx, {
+      companyId: params.factoryCompanyId,
+      productId: params.productId,
+      changeAmount: 1,
+      reason: `Return selesai diterima pabrik (${RETURN_REASON_LABELS[params.returnReason]}) — barang defect masuk stok pabrik · ${params.labelId}`,
+      labelId: params.labelId,
+    });
+  }
+
+  private buildSyncReason(
+    previousQty: number,
+    targetQty: number,
+    breakdown: ProductStockBreakdown,
+  ): string {
+    const detailParts: string[] = [];
+    if (breakdown.ready > 0) {
+      detailParts.push(`${breakdown.ready} label siap dijual`);
+    }
+    if (breakdown.inReturnTransit > 0) {
+      detailParts.push(
+        `${breakdown.inReturnTransit} label sedang proses return (tidak dihitung stok jual)`,
+      );
+    }
+    if (breakdown.returnCompletedAtFactory > 0) {
+      detailParts.push(
+        `${breakdown.returnCompletedAtFactory} label return selesai di pabrik`,
+      );
+    }
+
+    const delta = targetQty - previousQty;
+    let deltaText: string;
+    if (delta > 0) {
+      deltaText = `Penyesuaian: stok bertambah ${delta} pcs (${previousQty} → ${targetQty})`;
+    } else if (delta < 0) {
+      deltaText = `Penyesuaian: stok berkurang ${Math.abs(delta)} pcs (${previousQty} → ${targetQty})`;
+    } else {
+      deltaText = `Penyesuaian: stok tetap ${targetQty} pcs (selaras dengan label/QR)`;
+    }
+
+    const summary =
+      detailParts.length > 0
+        ? detailParts.join('; ')
+        : 'Tidak ada label aktif dihitung untuk produk ini';
+
+    return `Sinkronisasi stok dari label/QR — ${summary}. ${deltaText}.`;
   }
 
   async decrementOnPurchase(
@@ -413,9 +525,77 @@ export class StockLevelService {
     );
   }
 
+  private async loadReturnMaps() {
+    const returns = await this.prisma.returnRequest.findMany({
+      select: {
+        labelId: true,
+        status: true,
+        reason: true,
+      },
+    });
+    const activeByLabel = new Map<string, { status: ReturnStatus; reason: ReturnReason }>();
+    const completedByLabel = new Set<string>();
+    for (const r of returns) {
+      if (r.status === ReturnStatus.COMPLETED) {
+        completedByLabel.add(r.labelId);
+      } else if (r.status !== ReturnStatus.REJECTED) {
+        activeByLabel.set(r.labelId, {
+          status: r.status,
+          reason: r.reason,
+        });
+      }
+    }
+    return { activeByLabel, completedByLabel };
+  }
+
+  private categorizeLabelForStock(
+    label: {
+      id: string;
+      status: LabelStatus;
+      productId: number;
+    },
+    holderCompanyId: string,
+    productCompanyId: string,
+    activeByLabel: Map<string, { status: ReturnStatus; reason: ReturnReason }>,
+    completedByLabel: Set<string>,
+  ): { countInStock: boolean; breakdown: ProductStockBreakdown } {
+    const breakdown: ProductStockBreakdown = {
+      ready: 0,
+      inReturnTransit: 0,
+      returnCompletedAtFactory: 0,
+    };
+
+    const activeReturn = activeByLabel.get(label.id);
+
+    if (activeReturn) {
+      breakdown.inReturnTransit = 1;
+      return { countInStock: false, breakdown };
+    }
+
+    if (
+      label.status === LabelStatus.RETURNED &&
+      completedByLabel.has(label.id) &&
+      holderCompanyId === productCompanyId
+    ) {
+      breakdown.returnCompletedAtFactory = 1;
+      return { countInStock: true, breakdown };
+    }
+
+    if (label.status === LabelStatus.RETURNED) {
+      breakdown.inReturnTransit = 1;
+      return { countInStock: false, breakdown };
+    }
+
+    breakdown.ready = 1;
+    return { countInStock: true, breakdown };
+  }
+
   private async countLabelsByCompanyProduct(
     filterCompanyId?: string,
-  ): Promise<Map<string, Map<number, number>>> {
+  ): Promise<{
+    counts: Map<string, Map<number, number>>;
+    breakdowns: Map<string, Map<number, ProductStockBreakdown>>;
+  }> {
     const labels = await this.prisma.label.findMany({
       where: {
         status: { not: LabelStatus.PURCHASED_BY_CUSTOMER },
@@ -431,11 +611,47 @@ export class StockLevelService {
       },
     });
 
+    const { activeByLabel, completedByLabel } = await this.loadReturnMaps();
     const counts = new Map<string, Map<number, number>>();
+    const breakdowns = new Map<string, Map<number, ProductStockBreakdown>>();
+
+    const emptyBreakdown = (): ProductStockBreakdown => ({
+      ready: 0,
+      inReturnTransit: 0,
+      returnCompletedAtFactory: 0,
+    });
+
+    const mergeBreakdown = (
+      target: ProductStockBreakdown,
+      source: ProductStockBreakdown,
+    ) => {
+      target.ready += source.ready;
+      target.inReturnTransit += source.inReturnTransit;
+      target.returnCompletedAtFactory += source.returnCompletedAtFactory;
+    };
 
     for (const label of labels) {
       const holderCompanyId = this.resolveLabelHolderCompany(label);
       if (filterCompanyId && holderCompanyId !== filterCompanyId) continue;
+
+      const { countInStock, breakdown } = this.categorizeLabelForStock(
+        label,
+        holderCompanyId,
+        label.Product.companyId,
+        activeByLabel,
+        completedByLabel,
+      );
+
+      if (!breakdowns.has(holderCompanyId)) {
+        breakdowns.set(holderCompanyId, new Map());
+      }
+      const productBreakdown = breakdowns.get(holderCompanyId)!;
+      const existing =
+        productBreakdown.get(label.productId) ?? emptyBreakdown();
+      mergeBreakdown(existing, breakdown);
+      productBreakdown.set(label.productId, existing);
+
+      if (!countInStock) continue;
 
       if (!counts.has(holderCompanyId)) {
         counts.set(holderCompanyId, new Map());
@@ -447,7 +663,7 @@ export class StockLevelService {
       );
     }
 
-    return counts;
+    return { counts, breakdowns };
   }
 
   async syncFromLabels(user: UserRequest, companyId?: string) {
@@ -470,9 +686,12 @@ export class StockLevelService {
         );
       }
 
-      const counts = await this.countLabelsByCompanyProduct(targetCompanyId);
+      const { counts, breakdowns } =
+        await this.countLabelsByCompanyProduct(targetCompanyId);
       const productCounts =
         counts.get(targetCompanyId) ?? new Map<number, number>();
+      const productBreakdowns =
+        breakdowns.get(targetCompanyId) ?? new Map<number, ProductStockBreakdown>();
 
       const result = await this.prisma.$transaction(async (tx) => {
         const existingLevels = await tx.stockLevel.findMany({
@@ -513,6 +732,12 @@ export class StockLevelService {
                 },
               });
 
+          const breakdown = productBreakdowns.get(productId) ?? {
+            ready: targetQty,
+            inReturnTransit: 0,
+            returnCompletedAtFactory: 0,
+          };
+
           await tx.stockHistory.create({
             data: {
               stockLevelId: stockLevel.id,
@@ -520,7 +745,7 @@ export class StockLevelService {
               productId,
               changeAmount: targetQty - previousQty,
               quantityAfter: targetQty,
-              reason: 'Sinkronisasi dari label/QR yang sudah ada',
+              reason: this.buildSyncReason(previousQty, targetQty, breakdown),
             },
           });
 

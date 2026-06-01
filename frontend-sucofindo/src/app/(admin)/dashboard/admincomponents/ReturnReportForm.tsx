@@ -11,6 +11,7 @@ import {
     RETURN_STATUS_LABELS,
     ReturnReason,
 } from "@/app/hooks/useReturns";
+import ReturnPhotoLightbox from "./ReturnPhotoLightbox";
 import { IoCameraOutline, IoImageOutline } from "react-icons/io5";
 
 export default function ReturnReportForm() {
@@ -187,11 +188,19 @@ export default function ReturnReportForm() {
                             }
                         />
                         {photoPreview && (
-                            <img
-                                src={photoPreview}
-                                alt="Preview foto return"
-                                className="mt-3 max-h-48 rounded-lg border border-slate-200 object-cover"
-                            />
+                            <div className="mt-3">
+                                <ReturnPhotoLightbox
+                                    src={photoPreview}
+                                    alt="Preview foto return"
+                                    detail={{
+                                        labelId: labelId.trim() || undefined,
+                                        reasonLabel:
+                                            RETURN_REASON_LABELS[reason],
+                                        description,
+                                        statusLabel: "Preview laporan",
+                                    }}
+                                />
+                            </div>
                         )}
                     </div>
 

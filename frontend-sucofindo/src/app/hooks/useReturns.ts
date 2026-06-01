@@ -29,11 +29,45 @@ export type ReturnRequest = {
     initiatorName?: string;
 };
 
+export type ReturnRoleNote = {
+    role: string;
+    roleLabel: string;
+    action: string;
+    notes: string | null;
+    handlerName: string | null;
+    createdAt: string;
+};
+
+export type ReturnAttemptDetail = {
+    id: string;
+    reason: ReturnReason;
+    description: string | null;
+    status: ReturnStatus;
+    photoUrl: string | null;
+    hasPhoto: boolean;
+    createdAt: string;
+    retailCompanyName: string | null;
+    initiatorName: string | null;
+    roleNotes: ReturnRoleNote[];
+};
+
+export type ReturnCaseDetail = {
+    labelId: string;
+    productId: number;
+    productName: string;
+    attemptCount: number;
+    latestStatus: ReturnStatus;
+    attempts: ReturnAttemptDetail[];
+};
+
 export type ReturnAnalytics = {
+    totalUniqueLabels: number;
+    totalAttempts: number;
     totalReturns: number;
     returnsByProduct: { productId: number; productName: string; count: number }[];
     returnsByReason: { reason: ReturnReason; count: number; percentage: number }[];
     returnsByMonth: { month: string; count: number }[];
+    returnCases: ReturnCaseDetail[];
 };
 
 export function useReturns() {

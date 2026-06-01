@@ -26,6 +26,7 @@ model User {
   Tracking        Tracking[]
   returnRequests  ReturnRequest[] @relation("ReturnInitiator")
   returnHistories ReturnHistory[]
+  qcChecklists    QcChecklist[]
 }
 
 model InvoicePIC {
@@ -103,6 +104,27 @@ model Invoice {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  qcChecklist QcChecklist?
+}
+
+model QcChecklist {
+  id             String   @id @default(cuid())
+  invoiceId      String   @unique
+  Invoice        Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  productName    String
+  batchNumber    String
+  productionDate DateTime
+  expiredDate    DateTime
+  weightOk       Boolean
+  sealOk         Boolean
+  labelOk        Boolean
+  result         QcResult
+  notes          String?
+  checkedBy      String
+  Checker        User     @relation(fields: [checkedBy], references: [id], onDelete: Cascade)
+  companyId      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 }
 
 model Penjualan {
@@ -137,10 +159,11 @@ model ReturnRequest {
   Initiator   User           @relation("ReturnInitiator", fields: [initiatedBy], references: [id], onDelete: Cascade)
   companyId   String
   Company     Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  reason      ReturnReason
-  description String?
-  photoUrl    String?
-  status      ReturnStatus   @default(PENDING)
+  reason              ReturnReason
+  description         String?
+  photoUrl            String?
+  previousLabelStatus LabelStatus @default(ARRIVED_AT_RETAIL)
+  status              ReturnStatus   @default(PENDING)
   histories   ReturnHistory[]
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
@@ -204,6 +227,11 @@ model Tracking {
   labelId     String
   companyId   String?
   Company     Company?    @relation(fields: [companyId], references: [id], onDelete: SetNull)
+}
+
+enum QcResult {
+  PASSED
+  FAILED
 }
 
 enum LabelStatus {

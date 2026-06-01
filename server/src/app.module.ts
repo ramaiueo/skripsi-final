@@ -16,6 +16,7 @@ import { PenjualanModule } from './penjualan/penjualan.module';
 import { CategoriesModule } from './categories/categories.module';
 import { StockLevelModule } from './stock-level/stock-level.module';
 import { ReturnsModule } from './returns/returns.module';
+import { QcChecklistModule } from './qc-checklist/qc-checklist.module';
 @Module({
   imports: [
     PrismaModule,
@@ -32,6 +33,7 @@ import { ReturnsModule } from './returns/returns.module';
     CategoriesModule,
     StockLevelModule,
     ReturnsModule,
+    QcChecklistModule,
   ],
   controllers: [AppController],
   providers: [

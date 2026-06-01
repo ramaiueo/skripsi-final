@@ -88,8 +88,26 @@ const DetailedInvoices = ({ invoiceId, showButton, statusUpdate, acceptButton, b
             setTimeout(() => {
                 router.push('/dashboard/pengecekkan-barang');
             }, 2000)
-        } catch (err) {
-            setErrorMessage("Gagal update Invoice");
+        } catch (err: unknown) {
+            const msg =
+                err &&
+                typeof err === "object" &&
+                "response" in err &&
+                (err as { response?: { data?: { message?: string | string[] } } })
+                    .response?.data?.message
+                    ? Array.isArray(
+                          (err as { response: { data: { message: string[] } } })
+                              .response.data.message
+                      )
+                        ? (
+                              err as { response: { data: { message: string[] } } }
+                          ).response.data.message.join(", ")
+                        : String(
+                              (err as { response: { data: { message: string } } })
+                                  .response.data.message
+                          )
+                    : "Gagal update Invoice";
+            setErrorMessage(msg);
             setShowError(true);
         }
     };

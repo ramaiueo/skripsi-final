@@ -120,10 +120,12 @@ export default function StockLevelPageClient() {
                         Stok Barang
                     </h1>
                     <p className="mt-2 max-w-2xl text-sm text-slate-600">
-                        Stok per produk dalam satuan pcs. QR yang sudah ada
-                        tetap dipakai — tidak perlu generate ulang. Gunakan
-                        sinkronisasi jika data stok belum terisi dari label
-                        lama, lalu scan/update status seperti biasa.
+                        Stok per produk dalam satuan pcs. Perubahan dari
+                        laporan return, penolakan return, dan penerimaan di
+                        pabrik tercatat otomatis di riwayat dengan keterangan
+                        jelas. Gunakan sinkronisasi untuk menyelaraskan jumlah
+                        stok dengan label/QR (termasuk barang yang sedang
+                        proses return).
                     </p>
                 </div>
                 <button

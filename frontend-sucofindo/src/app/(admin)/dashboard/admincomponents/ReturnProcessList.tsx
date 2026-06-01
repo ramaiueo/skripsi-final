@@ -7,9 +7,9 @@ import {
     RETURN_STATUS_LABELS,
     ReturnRequest,
 } from "@/app/hooks/useReturns";
-import { getImageUrl } from "@/app/lib/path";
 import SuccessPopUpModal from "./SuccessPopUpModal";
 import ErrorPopUpModal from "./ErrorPopUpModal";
+import ReturnPhotoLightbox from "./ReturnPhotoLightbox";
 
 type Props = {
     canProcess?: boolean;
@@ -186,18 +186,20 @@ function ReturnCard({
                 </div>
 
                 {item.photoUrl && (
-                    <a
-                        href={getImageUrl(item.photoUrl)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="shrink-0"
-                    >
-                        <img
-                            src={getImageUrl(item.photoUrl)}
-                            alt="Foto bukti return"
-                            className="h-32 w-32 rounded-lg border border-slate-200 object-cover"
-                        />
-                    </a>
+                    <ReturnPhotoLightbox
+                        photoUrl={item.photoUrl}
+                        detail={{
+                            labelId: item.labelId,
+                            productName: item.productName,
+                            reasonLabel: RETURN_REASON_LABELS[item.reason],
+                            description: item.description,
+                            statusLabel: RETURN_STATUS_LABELS[item.status],
+                            metaLine: item.companyName
+                                ? `Dari: ${item.companyName}${item.initiatorName ? ` · ${item.initiatorName}` : ""}`
+                                : undefined,
+                            createdAt: item.createdAt,
+                        }}
+                    />
                 )}
             </div>
 

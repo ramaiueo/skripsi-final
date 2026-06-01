@@ -14,6 +14,7 @@ import {
     IoPersonAddOutline,
     IoReturnDownBackOutline,
     IoStatsChartOutline,
+    IoCheckmarkDoneOutline,
 } from "react-icons/io5"
 
 export type QuickLinkItem = {
@@ -101,9 +102,16 @@ const factoryOps: QuickLinkItem[] = [
         accent: "emerald",
     },
     {
+        href: "/dashboard/qc-checklist",
+        label: "QC Checklist",
+        description: "Pemeriksaan kualitas sebelum kirim",
+        icon: IoCheckmarkDoneOutline,
+        accent: "violet",
+    },
+    {
         href: "/dashboard/pengecekkan-barang",
         label: "Pengecekkan Barang",
-        description: "Verifikasi invoice masuk",
+        description: "Verifikasi invoice lolos QC",
         icon: IoSearchOutline,
         accent: "amber",
     },

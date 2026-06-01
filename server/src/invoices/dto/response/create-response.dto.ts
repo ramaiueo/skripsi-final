@@ -1,4 +1,5 @@
 import { ApiResponseProperty } from '@nestjs/swagger';
+import { LabelStatus } from '@prisma/client';
 import { Expose } from 'class-transformer';
 
 export class CreateInvoiceResponseDto {
@@ -17,6 +18,14 @@ export class CreateInvoiceResponseDto {
   @ApiResponseProperty()
   @Expose()
   productId: number;
+
+  @ApiResponseProperty({ enum: LabelStatus })
+  @Expose()
+  status: LabelStatus;
+
+  @ApiResponseProperty()
+  @Expose()
+  companyId: string;
 
   @ApiResponseProperty()
   @Expose()

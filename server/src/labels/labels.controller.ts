@@ -17,6 +17,8 @@ import { RolesGuard } from 'src/common/guards/roles.guard';
 import { UserRequest } from 'src/users/entities/UserRequest.dto';
 import { BuyDto } from './dto/request/buy.dto';
 import { BulkBuyDto } from './dto/request/bulkBuy.dto';
+import { ApiResponse } from '@nestjs/swagger';
+import { CustomerJourneyResponseDto } from './dto/response/customer-journey-response.dto';
 
 @Controller('labels')
 export class LabelsController {
@@ -31,6 +33,12 @@ export class LabelsController {
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   findAll(@Query() filters: LabelFilterDto) {
     return this.labelsService.findAll(filters);
+  }
+
+  @Get(':id/journey')
+  @ApiResponse({ type: CustomerJourneyResponseDto })
+  getCustomerJourney(@Param('id') id: string) {
+    return this.labelsService.getCustomerJourney(id);
   }
 
   @Get(':id')

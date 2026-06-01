@@ -29,6 +29,8 @@ const PAGE_RULES: { match: (path: string) => boolean; title: string }[] = [
     // Factory
     { match: (p) => /\/print-label\/[^/]+$/.test(p), title: "Detail Print Label" },
     { match: (p) => p.startsWith("/dashboard/print-label"), title: "Print Label Barang" },
+    { match: (p) => /\/qc-checklist\/[^/]+$/.test(p), title: "Form QC Checklist" },
+    { match: (p) => p.startsWith("/dashboard/qc-checklist"), title: "QC Checklist" },
     { match: (p) => /\/pengecekkan-barang\/[^/]+$/.test(p) && !p.includes("distributor") && !p.includes("agent") && !p.includes("retail"), title: "Detail Pengecekkan Barang" },
     { match: (p) => p === "/dashboard/pengecekkan-barang", title: "Pengecekkan Barang" },
     { match: (p) => /\/pengiriman-barang\/[^/]+$/.test(p) && !p.includes("distributor") && !p.includes("agent"), title: "Detail Pengiriman Barang" },

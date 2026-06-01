@@ -11,6 +11,7 @@ import {
   CompanyType,
   LabelStatus,
   Prisma,
+  QcResult,
   Role,
   TrackStatus,
 } from '@prisma/client';
@@ -26,6 +27,11 @@ import { UserRequest } from 'src/users/entities/UserRequest.dto';
 import { BuyDto } from './dto/request/buy.dto';
 import { BulkBuyDto } from './dto/request/bulkBuy.dto';
 import { StockLevelService } from 'src/stock-level/stock-level.service';
+import {
+  buildQcConditionNote,
+  getTrackingStageLabel,
+} from './customer-journey.util';
+import { CustomerJourneyResponseDto } from './dto/response/customer-journey-response.dto';
 
 @Injectable()
 export class LabelsService {
@@ -440,6 +446,129 @@ export class LabelsService {
       });
     } catch (err) {
       handlePrismaError(err, 'Label', id);
+    }
+  }
+
+  async getCustomerJourney(labelId: string): Promise<CustomerJourneyResponseDto> {
+    try {
+      const label = await this.prisma.label.findUnique({
+        where: { id: labelId },
+        include: {
+          Product: { include: { Company: true } },
+          Invoice: {
+            include: {
+              Company: true,
+              qcChecklist: true,
+            },
+          },
+          trackings: {
+            orderBy: { createdAt: 'asc' },
+            include: {
+              Company: { select: { name: true, type: true } },
+              pic: { select: { name: true } },
+            },
+          },
+        },
+      });
+
+      if (!label) {
+        throw new NotFoundException(`Label with ID ${labelId} not found`);
+      }
+
+      const qc = label.Invoice.qcChecklist;
+      const factoryCompany = label.Invoice.Company;
+      const productCompany = label.Product.Company;
+
+      const RETURN_STATUSES: TrackStatus[] = [
+        TrackStatus.RETURN_INITIATED,
+        TrackStatus.RETURN_FORWARDED,
+        TrackStatus.RETURN_COMPLETED,
+        TrackStatus.RETURN_REJECTED,
+      ];
+
+      type TimelineRow = {
+        id: string;
+        stageLabel: string;
+        title: string;
+        description: string;
+        companyName: string;
+        companyType: string;
+        handlerName: string | null;
+        occurredAt: Date;
+        conditionNote: string;
+        isReturnEvent: boolean;
+      };
+
+      const timeline: TimelineRow[] = [];
+
+      if (qc) {
+        timeline.push({
+          id: `qc-${qc.id}`,
+          stageLabel: 'QC Checklist Pabrik',
+          title:
+            qc.result === QcResult.PASSED
+              ? 'Lolos pemeriksaan kualitas'
+              : 'Tidak lolos pemeriksaan kualitas',
+          description: `Batch ${qc.batchNumber} · ${factoryCompany.name}`,
+          companyName: factoryCompany.name,
+          companyType: CompanyType.FACTORY,
+          handlerName: null,
+          occurredAt: qc.createdAt,
+          conditionNote: buildQcConditionNote(qc),
+          isReturnEvent: false,
+        });
+      }
+
+      for (const t of label.trackings) {
+        const companyName = t.Company?.name ?? 'Tidak diketahui';
+        timeline.push({
+          id: t.id,
+          stageLabel: getTrackingStageLabel(t.status, t.companyType),
+          title: t.title,
+          description: t.description,
+          companyName,
+          companyType: t.companyType,
+          handlerName: t.pic?.name ?? null,
+          occurredAt: t.createdAt,
+          conditionNote: t.description,
+          isReturnEvent: RETURN_STATUSES.includes(t.status),
+        });
+      }
+
+      timeline.sort(
+        (a, b) => a.occurredAt.getTime() - b.occurredAt.getTime(),
+      );
+
+      const batch = qc
+        ? {
+            batchNumber: qc.batchNumber,
+            productionDate: qc.productionDate,
+            expiredDate: qc.expiredDate,
+            invoiceId: label.invoiceId,
+          }
+        : null;
+
+      return plainToInstance(CustomerJourneyResponseDto, {
+        labelId: label.id,
+        currentStatus: label.status,
+        product: {
+          id: label.Product.id,
+          name: label.Product.name,
+          description: label.Product.description,
+          factoryName: productCompany.name,
+        },
+        batch,
+        qc: qc
+          ? {
+              result: qc.result,
+              conditionNote: buildQcConditionNote(qc),
+              checkedAt: qc.createdAt,
+            }
+          : null,
+        timeline,
+      });
+    } catch (err) {
+      handlePrismaError(err, 'Label', labelId);
     }
   }
 }

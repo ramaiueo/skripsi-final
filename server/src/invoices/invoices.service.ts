@@ -29,12 +29,14 @@ import {
   InvoicePdfData,
 } from './invoice-pdf.generator';
 import { StockLevelService } from 'src/stock-level/stock-level.service';
+import { QcChecklistService } from 'src/qc-checklist/qc-checklist.service';
 
 @Injectable()
 export class InvoicesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly stockLevelService: StockLevelService,
+    private readonly qcChecklistService: QcChecklistService,
   ) {}
   create(
     createInvoiceDto: CreateInvoiceDto,
@@ -359,6 +361,13 @@ export class InvoicesService {
       // Prevent updating to PURCHASED_BY_CUSTOMER
       if (updateInvoiceDto.status === LabelStatus.PURCHASED_BY_CUSTOMER) {
         throw new UnauthorizedException(`Updating to this status is forbidden`);
+      }
+
+      if (
+        updateInvoiceDto.status === LabelStatus.WAITING_DISTRIBUTOR &&
+        invoice.status === LabelStatus.FACTORY_DONE
+      ) {
+        await this.qcChecklistService.assertInvoicePassedQc(id);
       }
 
       // 1. Validate role + status permission

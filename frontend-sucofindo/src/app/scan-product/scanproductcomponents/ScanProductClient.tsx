@@ -22,7 +22,7 @@ export default function ScanProductClient() {
                 <section
                     id="InformationProduct"
                     className="mt-12 border-t border-slate-200 pt-12"
-                    aria-label="Riwayat produk"
+                    aria-label="Riwayat perjalanan produk"
                 >
                     <JourneyProduct labelId={labelId} />
                 </section>

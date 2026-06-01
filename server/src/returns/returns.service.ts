@@ -24,6 +24,7 @@ import {
   Role,
   TrackStatus,
 } from '@prisma/client';
+import { StockLevelService } from 'src/stock-level/stock-level.service';
 
 const REASON_LABELS: Record<ReturnReason, string> = {
   DAMAGED: 'Rusak',
@@ -34,7 +35,10 @@ const REASON_LABELS: Record<ReturnReason, string> = {
 
 @Injectable()
 export class ReturnsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly stockLevelService: StockLevelService,
+  ) {}
 
   private formatReturnDescription(
     reason: ReturnReason,
@@ -220,6 +224,7 @@ export class ReturnsService {
             reason: dto.reason,
             description: dto.description,
             photoUrl: dto.photoUrl,
+            previousLabelStatus: label.status,
             status: ReturnStatus.IN_TRANSIT_TO_AGENT,
           },
           include: {
@@ -258,6 +263,13 @@ export class ReturnsService {
             ),
             notes: dto.description ?? `Laporan return: ${REASON_LABELS[dto.reason]}`,
           },
+        });
+
+        await this.stockLevelService.applyReturnInitiated(tx, {
+          companyId: user.companyId!,
+          productId: label.productId,
+          labelId: dto.labelId,
+          returnReason: dto.reason,
         });
 
         return returnRequest;
@@ -373,6 +385,15 @@ export class ReturnsService {
           },
         });
 
+        if (nextStatus === ReturnStatus.COMPLETED && user.companyId) {
+          await this.stockLevelService.applyReturnCompleted(tx, {
+            factoryCompanyId: user.companyId,
+            productId: returnRequest.Label.productId,
+            labelId: returnRequest.labelId,
+            returnReason: returnRequest.reason,
+          });
+        }
+
         return updated;
       });
 
@@ -434,6 +455,19 @@ export class ReturnsService {
           },
         });
 
+        // Agar label muncul lagi di daftar retail (filter by lastTrackingCompanyId)
+        await tx.tracking.create({
+          data: {
+            userId: returnRequest.initiatedBy,
+            companyType: CompanyType.RETAIL,
+            title: `Barang Kembali di Retail - ${returnRequest.Label.Product.name}`,
+            description: `Return ditolak. Barang tetap di toko retail. Catatan: ${dto.notes}`,
+            status: TrackStatus.RETURN_REJECTED,
+            labelId: returnRequest.labelId,
+            companyId: returnRequest.companyId,
+          },
+        });
+
         await tx.returnHistory.create({
           data: {
             returnRequestId: id,
@@ -442,6 +476,22 @@ export class ReturnsService {
             toCompanyId: null,
             notes: dto.notes,
           },
+        });
+
+        await tx.label.update({
+          where: { id: returnRequest.labelId },
+          data: {
+            status:
+              returnRequest.previousLabelStatus ?? LabelStatus.ARRIVED_AT_RETAIL,
+          },
+        });
+
+        await this.stockLevelService.applyReturnRejected(tx, {
+          companyId: returnRequest.companyId,
+          productId: returnRequest.Label.productId,
+          labelId: returnRequest.labelId,
+          rejectedByRole: user.role,
+          notes: dto.notes,
         });
 
         return updated;
@@ -453,6 +503,89 @@ export class ReturnsService {
     }
   }
 
+  private roleDisplayLabel(role: Role | string): string {
+    const map: Record<string, string> = {
+      [Role.RETAIL]: 'Retail',
+      [Role.AGENT]: 'Agent',
+      [Role.DISTRIBUTOR]: 'Distributor',
+      [Role.FACTORY]: 'Pabrik',
+      [Role.SUPERADMIN]: 'Super Admin',
+    };
+    return map[role] ?? String(role);
+  }
+
+  private buildRoleNotesForAttempt(
+    returnReq: {
+      reason: ReturnReason;
+      description: string | null;
+      photoUrl: string | null;
+      status: ReturnStatus;
+      createdAt: Date;
+      Company?: { name: string } | null;
+      Initiator?: { name: string } | null;
+      histories: {
+        notes: string | null;
+        createdAt: Date;
+        Handler: { name: string; role: Role } | null;
+      }[];
+    },
+  ) {
+    const roleNotes: {
+      role: string;
+      roleLabel: string;
+      action: string;
+      notes: string | null;
+      handlerName: string | null;
+      createdAt: Date;
+    }[] = [];
+
+    const photoNote = returnReq.photoUrl
+      ? 'Foto bukti dilampirkan'
+      : 'Tanpa foto bukti';
+
+    roleNotes.push({
+      role: Role.RETAIL,
+      roleLabel: this.roleDisplayLabel(Role.RETAIL),
+      action: 'Laporan return dari retail',
+      notes: [
+        `Alasan: ${REASON_LABELS[returnReq.reason]}`,
+        returnReq.description?.trim(),
+        photoNote,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      handlerName: returnReq.Initiator?.name ?? returnReq.Company?.name ?? null,
+      createdAt: returnReq.createdAt,
+    });
+
+    const nonRetailHistories = returnReq.histories.filter(
+      (h) => h.Handler?.role && h.Handler.role !== Role.RETAIL,
+    );
+
+    nonRetailHistories.forEach((h, index) => {
+      const handlerRole = h.Handler!.role;
+      const isLast = index === nonRetailHistories.length - 1;
+
+      let action = 'Memproses & meneruskan return ke tahap berikutnya';
+      if (isLast && returnReq.status === ReturnStatus.REJECTED) {
+        action = 'Menolak return';
+      } else if (isLast && returnReq.status === ReturnStatus.COMPLETED) {
+        action = 'Return selesai diterima di pabrik';
+      }
+
+      roleNotes.push({
+        role: handlerRole,
+        roleLabel: this.roleDisplayLabel(handlerRole),
+        action,
+        notes: h.notes,
+        handlerName: h.Handler?.name ?? null,
+        createdAt: h.createdAt,
+      });
+    });
+
+    return roleNotes;
+  }
+
   async getAnalytics(user: UserRequest): Promise<ReturnAnalyticsResponseDto> {
     if (user.role !== Role.FACTORY && user.role !== Role.SUPERADMIN) {
       throw new ForbiddenException('Hanya pabrik yang dapat melihat analisis return');
@@ -462,37 +595,113 @@ export class ReturnsService {
       const returns = await this.prisma.returnRequest.findMany({
         include: {
           Label: { include: { Product: { select: { id: true, name: true } } } },
+          Company: { select: { name: true } },
+          Initiator: { select: { name: true } },
+          histories: {
+            orderBy: { createdAt: 'asc' },
+            include: {
+              Handler: { select: { name: true, role: true } },
+            },
+          },
         },
         orderBy: { createdAt: 'asc' },
       });
 
-      const totalReturns = returns.length;
-
-      const productMap = new Map<number, { productName: string; count: number }>();
+      const byLabel = new Map<string, typeof returns>();
       for (const r of returns) {
-        const pid = r.Label.productId;
-        const existing = productMap.get(pid);
-        if (existing) {
-          existing.count += 1;
-        } else {
-          productMap.set(pid, {
-            productName: r.Label.Product.name,
-            count: 1,
-          });
-        }
+        const list = byLabel.get(r.labelId) ?? [];
+        list.push(r);
+        byLabel.set(r.labelId, list);
       }
 
-      const returnsByProduct = Array.from(productMap.entries()).map(
+      const totalUniqueLabels = byLabel.size;
+      const totalAttempts = returns.length;
+
+      const productLabelSet = new Map<number, { productName: string; labels: Set<string> }>();
+      const reasonByLabel = new Map<string, ReturnReason>();
+      const monthByLabel = new Map<string, string>();
+
+      const returnCases: {
+        labelId: string;
+        productId: number;
+        productName: string;
+        attemptCount: number;
+        latestStatus: ReturnStatus;
+        attempts: {
+          id: string;
+          reason: ReturnReason;
+          description: string | null;
+          status: ReturnStatus;
+          photoUrl: string | null;
+          hasPhoto: boolean;
+          createdAt: Date;
+          retailCompanyName: string | null;
+          initiatorName: string | null;
+          roleNotes: {
+            role: string;
+            roleLabel: string;
+            action: string;
+            notes: string | null;
+            handlerName: string | null;
+            createdAt: Date;
+          }[];
+        }[];
+      }[] = [];
+
+      for (const [labelId, attempts] of byLabel.entries()) {
+        const latest = attempts[attempts.length - 1];
+        const productId = latest.Label.productId;
+        const productName = latest.Label.Product.name;
+
+        if (!productLabelSet.has(productId)) {
+          productLabelSet.set(productId, {
+            productName,
+            labels: new Set(),
+          });
+        }
+        productLabelSet.get(productId)!.labels.add(labelId);
+
+        reasonByLabel.set(labelId, latest.reason);
+        monthByLabel.set(labelId, latest.createdAt.toISOString().slice(0, 7));
+
+        returnCases.push({
+          labelId,
+          productId,
+          productName,
+          attemptCount: attempts.length,
+          latestStatus: latest.status,
+          attempts: attempts.map((r) => ({
+            id: r.id,
+            reason: r.reason,
+            description: r.description,
+            status: r.status,
+            photoUrl: r.photoUrl,
+            hasPhoto: Boolean(r.photoUrl),
+            createdAt: r.createdAt,
+            retailCompanyName: r.Company?.name ?? null,
+            initiatorName: r.Initiator?.name ?? null,
+            roleNotes: this.buildRoleNotesForAttempt(r),
+          })),
+        });
+      }
+
+      returnCases.sort(
+        (a, b) =>
+          new Date(b.attempts[b.attempts.length - 1].createdAt).getTime() -
+          new Date(a.attempts[a.attempts.length - 1].createdAt).getTime(),
+      );
+
+      const returnsByProduct = Array.from(productLabelSet.entries()).map(
         ([productId, data]) => ({
           productId,
           productName: data.productName,
-          count: data.count,
+          count: data.labels.size,
         }),
       );
 
       const reasonCounts = new Map<ReturnReason, number>();
-      for (const r of returns) {
-        reasonCounts.set(r.reason, (reasonCounts.get(r.reason) ?? 0) + 1);
+      for (const reason of reasonByLabel.values()) {
+        reasonCounts.set(reason, (reasonCounts.get(reason) ?? 0) + 1);
       }
 
       const returnsByReason = Object.values(ReturnReason).map((reason) => {
@@ -500,13 +709,15 @@ export class ReturnsService {
         return {
           reason,
           count,
-          percentage: totalReturns > 0 ? Math.round((count / totalReturns) * 100) : 0,
+          percentage:
+            totalUniqueLabels > 0
+              ? Math.round((count / totalUniqueLabels) * 100)
+              : 0,
         };
       });
 
       const monthMap = new Map<string, number>();
-      for (const r of returns) {
-        const month = r.createdAt.toISOString().slice(0, 7);
+      for (const month of monthByLabel.values()) {
         monthMap.set(month, (monthMap.get(month) ?? 0) + 1);
       }
 
@@ -515,10 +726,13 @@ export class ReturnsService {
         .map(([month, count]) => ({ month, count }));
 
       return plainToInstance(ReturnAnalyticsResponseDto, {
-        totalReturns,
+        totalUniqueLabels,
+        totalAttempts,
+        totalReturns: totalUniqueLabels,
         returnsByProduct,
         returnsByReason,
         returnsByMonth,
+        returnCases,
       });
     } catch (err) {
       handlePrismaError(err, 'ReturnRequest', 'analytics');

@@ -8,8 +8,9 @@ export default function ScanPageIntro() {
                 Scan Produk
             </h1>
             <p className="mt-3 max-w-2xl text-base leading-relaxed text-slate-600">
-                Pindai QR code pada label produk atau masukkan kode manual untuk
-                melihat riwayat perjalanan produk.
+                Pindai QR pada label yang terdaftar di ChainTrack untuk melihat
+                timeline perjalanan lengkap — batch, tanggal produksi & expired,
+                serta kondisi di setiap tahap rantai pasok.
             </p>
         </div>
     )
