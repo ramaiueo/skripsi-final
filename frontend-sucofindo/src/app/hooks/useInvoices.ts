@@ -2,8 +2,22 @@ import { useState, useCallback } from "react";
 import { Invoice } from "../type/types";
 import axios from "axios";
 import axiosInstance from "../lib/axiosInstance";
+import { extractApiMessage } from "../lib/apiError";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
+function buildInvoicePatchBody(
+    updateData: Partial<Invoice> | FormData
+): Partial<Invoice> | FormData {
+    if (updateData instanceof FormData) {
+        return updateData;
+    }
+
+    const body: Record<string, unknown> = { ...updateData };
+    const next = body.nextCompanyId;
+    if (typeof next === "string" && !next.trim()) {
+        delete body.nextCompanyId;
+    }
+    return body as Partial<Invoice>;
+}
 
 export function useInvoice() {
     const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -89,7 +103,7 @@ export function useInvoice() {
             }
 
             const res = await axiosInstance.get(
-                `${process.env.NEXT_PUBLIC_API_URL}/invoices/${id}`,
+                `${process.env.NEXT_PUBLIC_API_URL}/invoices/${encodeURIComponent(id.trim())}`,
                 {
                     headers: {
                         Authorization: `Bearer ${token}`,
@@ -125,7 +139,10 @@ export function useInvoice() {
                 headers["Content-Type"] = "application/json";
             }
 
-            const res = await axios.patch(`${process.env.NEXT_PUBLIC_API_URL}/invoices/${id}`, updateData,
+            const invoiceId = id.trim();
+            const res = await axiosInstance.patch(
+                `${process.env.NEXT_PUBLIC_API_URL}/invoices/${encodeURIComponent(invoiceId)}`,
+                buildInvoicePatchBody(updateData),
                 { headers }
             );
 
@@ -135,9 +152,10 @@ export function useInvoice() {
             );
 
             return res.data;
-        } catch (err: any) {
-            console.error("Update invoice failed:", err.response || err);
-            setError(err.response?.data?.message || "Failed to invoice product");
+        } catch (err: unknown) {
+            const message = extractApiMessage(err, "Gagal memperbarui invoice");
+            console.error("Update invoice failed:", message);
+            setError(message);
             throw err;
         } finally {
             setLoading(false);

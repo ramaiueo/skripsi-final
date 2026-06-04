@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { IoChevronDown } from "react-icons/io5";
 
 type FilterCategory = {
     type: string;
@@ -34,14 +35,18 @@ const CategoryProducts: React.FC<CategoryProductsProps> = ({ filters, onSelect }
     return (
         <div className="relative">
             <button
+                type="button"
                 onClick={() => setIsOpen(!isOpen)}
-                className="flex items-center justify-between w-36 h-12 px-4 py-2 border rounded-lg bg-blue-900 hover:bg-blue-800 cursor-pointer shadow-md text-sm text-gray-700"
+                className="flex h-12 min-w-[9rem] shrink-0 items-center justify-between gap-2 rounded-xl border border-blue-800 bg-blue-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800"
             >
-                <span className="truncate text-white _ae14c56d-module__NZbT2q__className">{selectedText}</span>
+                <span className="truncate">{selectedText}</span>
+                <IoChevronDown
+                    className={`h-4 w-4 shrink-0 transition ${isOpen ? "rotate-180" : ""}`}
+                />
             </button>
 
             {isOpen && (
-                <div className="absolute left-0 mt-2 w-56 bg-white border rounded-lg shadow-lg p-2 z-10">
+                <div className="absolute left-0 z-20 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
                     {filters.map((filter) => (
                         <div key={filter.type} className="mb-2">
                             <span className="text-xs font-semibold text-gray-500">{filter.label}</span>
@@ -49,8 +54,10 @@ const CategoryProducts: React.FC<CategoryProductsProps> = ({ filters, onSelect }
                                 <button
                                     key={option.value}
                                     onClick={() => handleSelect(filter.type, option.value)}
-                                    className={`block w-full text-left px-4 py-2 text-sm ${
-                                        selectedFilters[filter.type] === option.value ? "bg-gray-200 font-semibold" : "hover:bg-gray-100"
+                                    className={`block w-full rounded-lg text-left px-4 py-2 text-sm transition ${
+                                        selectedFilters[filter.type] === option.value
+                                            ? "bg-blue-50 font-semibold text-blue-900"
+                                            : "text-slate-700 hover:bg-slate-50"
                                     }`}
                                 >
                                     {option.label}

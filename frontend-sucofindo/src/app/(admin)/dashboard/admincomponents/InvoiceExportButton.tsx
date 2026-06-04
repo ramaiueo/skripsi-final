@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { IoDownloadOutline } from "react-icons/io5"
 import axios from "axios"
+import { invoiceDocumentPdfFilename } from "@/app/lib/pdfFilenames"
 
 type Props = {
     invoiceId: string
@@ -45,7 +46,7 @@ export default function InvoiceExportButton({
             const url = window.URL.createObjectURL(blob)
             const link = document.createElement("a")
             link.href = url
-            link.download = `invoice-${invoiceId.replace(/[^a-zA-Z0-9-_]/g, "_")}.pdf`
+            link.download = invoiceDocumentPdfFilename(invoiceId)
             document.body.appendChild(link)
             link.click()
             link.remove()

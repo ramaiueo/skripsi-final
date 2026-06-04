@@ -1,4 +1,14 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { CompanyType, Role } from '@prisma/client';
+import { UserRequest } from 'src/users/entities/UserRequest.dto';
+import {
+  getDownstreamPartnerIds,
+  getExpectedDownstreamType,
+  upsertSupplyChainLink,
+  validateSupplyChainLinkCreate,
+} from './supply-chain-link.util';
+import { CreateSupplyChainLinkDto } from './dto/request/supply-chain-link.dto';
+import { SupplyChainOverviewDto } from './dto/response/supply-chain-response.dto';
 import { CreateCompanyDto } from './dto/request/create-company.dto';
 import { UpdateCompanyDto } from './dto/request/update-company.dto';
 import { CreateCompanyResponseDto } from './dto/response/create-response.dto';
@@ -35,7 +45,10 @@ export class CompaniesService {
     }
   }
 
-  async findAll(filters: CompanyFilterDto): Promise<GetAllCompanyResponseDto> {
+  async findAll(
+    filters: CompanyFilterDto,
+    user?: UserRequest,
+  ): Promise<GetAllCompanyResponseDto> {
     const {
       searchTerm,
       page = 1,
@@ -48,6 +61,19 @@ export class CompaniesService {
       const where: Prisma.CompanyWhereInput = {
         type: companyType ?? undefined,
       };
+
+      if (
+        user?.companyId &&
+        user.role !== Role.SUPERADMIN &&
+        companyType
+      ) {
+        const partnerIds = await getDownstreamPartnerIds(
+          this.prisma,
+          user.companyId,
+          companyType,
+        );
+        where.id = { in: partnerIds.length > 0 ? partnerIds : ['__none__'] };
+      }
 
       // search term filter
       if (
@@ -115,7 +141,11 @@ export class CompaniesService {
       });
       if (!company)
         throw new NotFoundException(`Company with ID ${id} not found`);
-      return plainToInstance(GetCompanyResponseDto, company);
+      return plainToInstance(GetCompanyResponseDto, {
+        ...company,
+        companyType: company.type,
+        type: undefined,
+      });
     } catch (err) {
       handlePrismaError(err, 'Company', id);
     }
@@ -141,6 +171,91 @@ export class CompaniesService {
       return plainToInstance(UpdateCompanyResponseDto, query);
     } catch (err) {
       handlePrismaError(err, 'Company', id);
+    }
+  }
+
+  async getSupplyChainOverview(
+    companyId: string,
+  ): Promise<SupplyChainOverviewDto> {
+    try {
+      const company = await this.prisma.company.findUnique({
+        where: { id: companyId },
+      });
+      if (!company) {
+        throw new NotFoundException(`Company with ID ${companyId} not found`);
+      }
+
+      const [downstreamLinks, upstreamLinks] = await Promise.all([
+        this.prisma.supplyChainLink.findMany({
+          where: { parentId: companyId },
+          include: { Child: true },
+          orderBy: { Child: { name: 'asc' } },
+        }),
+        this.prisma.supplyChainLink.findMany({
+          where: { childId: companyId },
+          include: { Parent: true },
+          orderBy: { Parent: { name: 'asc' } },
+        }),
+      ]);
+
+      return plainToInstance(SupplyChainOverviewDto, {
+        companyId: company.id,
+        companyName: company.name,
+        companyType: company.type,
+        expectedDownstreamType: getExpectedDownstreamType(company.type),
+        downstream: downstreamLinks.map((l) => ({
+          linkId: l.id,
+          id: l.Child.id,
+          name: l.Child.name,
+          companyType: l.Child.type,
+        })),
+        upstream: upstreamLinks.map((l) => ({
+          linkId: l.id,
+          id: l.Parent.id,
+          name: l.Parent.name,
+          companyType: l.Parent.type,
+        })),
+      });
+    } catch (err) {
+      handlePrismaError(err, 'SupplyChainLink', companyId);
+    }
+  }
+
+  async addSupplyChainLink(
+    parentId: string,
+    dto: CreateSupplyChainLinkDto,
+  ): Promise<SupplyChainOverviewDto> {
+    try {
+      const childId = dto.childCompanyId.trim();
+      await validateSupplyChainLinkCreate(this.prisma, parentId, childId);
+      await upsertSupplyChainLink(this.prisma, parentId, childId);
+      return this.getSupplyChainOverview(parentId);
+    } catch (err) {
+      handlePrismaError(err, 'SupplyChainLink', parentId);
+    }
+  }
+
+  async removeSupplyChainLink(
+    parentId: string,
+    childId: string,
+  ): Promise<SupplyChainOverviewDto> {
+    try {
+      const link = await this.prisma.supplyChainLink.findUnique({
+        where: {
+          parentId_childId: { parentId, childId },
+        },
+      });
+      if (!link) {
+        throw new NotFoundException(
+          'Relasi rantai supply chain tidak ditemukan.',
+        );
+      }
+      await this.prisma.supplyChainLink.delete({
+        where: { id: link.id },
+      });
+      return this.getSupplyChainOverview(parentId);
+    } catch (err) {
+      handlePrismaError(err, 'SupplyChainLink', parentId);
     }
   }
 

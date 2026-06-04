@@ -57,27 +57,38 @@ const PengecekkanBarang = () => {
     }, [invoices, companyId, searchQuery, passedInvoiceIds]);
 
     return (
-        <>
-            <div className="mb-4 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-950">
+        <div className="w-full space-y-5">
+            <div>
+                <h2 className="text-xl font-semibold text-slate-900">
+                    Pengecekkan Barang
+                </h2>
+                <p className="mt-1 max-w-2xl text-sm text-slate-600">
+                    Verifikasi batch yang sudah lolos QC sebelum dikirim ke
+                    distributor. Scan QR di halaman detail untuk melanjutkan.
+                </p>
+            </div>
+
+            <div className="rounded-xl border border-blue-100 bg-gradient-to-r from-blue-50 to-slate-50 px-4 py-3 text-sm text-blue-950">
                 Hanya invoice yang sudah <strong>lolos QC Checklist</strong> yang
                 ditampilkan di sini. Belum QC?{" "}
                 <Link
                     href="/dashboard/qc-checklist"
-                    className="font-semibold underline"
+                    className="font-semibold text-blue-900 underline hover:no-underline"
                 >
                     Isi QC Checklist
                 </Link>
             </div>
-            <div className="flex gap-3">
-                <SearchProducts 
-                    placeholder="Search your products" 
-                    onSearch={handleSearch}
-                />
-            </div>
-            <div className="mt-5">
-                <InvoiceShowsPage link="pengecekkan-barang" invoice={filteredInvoices}/>
-            </div>
-        </>
+
+            <SearchProducts
+                placeholder="Cari invoice atau deskripsi..."
+                onSearch={handleSearch}
+            />
+
+            <InvoiceShowsPage
+                link="pengecekkan-barang"
+                invoice={filteredInvoices}
+            />
+        </div>
     )
 }
 

@@ -1,9 +1,10 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsOptional, IsString } from 'class-validator';
+import { VerifyReturnDto } from './verify-return.dto';
 
-export class ProcessReturnDto {
+export class ProcessReturnDto extends VerifyReturnDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
-  notes?: string;
+  declare notes?: string;
 }

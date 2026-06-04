@@ -2,7 +2,7 @@ import JualProductQR from "../../retailcomponents/JualProductQR"
 
 const CreatePenjualan = () => {
     return (
-        <div>
+        <div className="mx-auto w-full max-w-5xl">
             <JualProductQR />
         </div>
     )

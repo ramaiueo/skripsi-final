@@ -10,7 +10,12 @@ export default function InvoiceDetailPage(){
 
     return (
         <div className="flex gap-3 w-full">
-            <DetailedInvoices invoiceId={id} showButton={true} statusUpdate="WAITING_AGENT" />
+            <DetailedInvoices
+                invoiceId={id}
+                showButton={true}
+                statusUpdate="WAITING_AGENT"
+                companyType="AGENT"
+            />
         </div>
     );
 }

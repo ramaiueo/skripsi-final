@@ -1,5 +1,10 @@
 import { ApiResponseProperty } from '@nestjs/swagger';
-import { ReturnReason, ReturnStatus } from '@prisma/client';
+import {
+  ReturnHistoryAction,
+  ReturnReason,
+  ReturnResolution,
+  ReturnStatus,
+} from '@prisma/client';
 import { Expose, Type } from 'class-transformer';
 
 export class ReturnHistoryResponseDto {
@@ -18,6 +23,14 @@ export class ReturnHistoryResponseDto {
   @ApiResponseProperty()
   @Expose()
   toCompanyId: string | null;
+
+  @ApiResponseProperty()
+  @Expose()
+  action: ReturnHistoryAction;
+
+  @ApiResponseProperty()
+  @Expose()
+  scannedLabelId: string | null;
 
   @ApiResponseProperty()
   @Expose()
@@ -60,6 +73,18 @@ export class ReturnResponseDto {
   @ApiResponseProperty()
   @Expose()
   status: ReturnStatus;
+
+  @ApiResponseProperty()
+  @Expose()
+  resolution: ReturnResolution | null;
+
+  @ApiResponseProperty()
+  @Expose()
+  replacementLabelId: string | null;
+
+  @ApiResponseProperty()
+  @Expose()
+  replacementInvoiceId: string | null;
 
   @ApiResponseProperty()
   @Expose()

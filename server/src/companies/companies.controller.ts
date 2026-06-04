@@ -30,6 +30,8 @@ import { DeleteCompanyResponseDto } from './dto/response/delete-response.dto';
 import { GetUserResponseDto } from 'src/users/dto/response/read-response.dto';
 import { CompanyFilterDto } from './dto/request/company-filter.dto';
 import { UserRequest } from 'src/users/entities/UserRequest.dto';
+import { CreateSupplyChainLinkDto } from './dto/request/supply-chain-link.dto';
+import { SupplyChainOverviewDto } from './dto/response/supply-chain-response.dto';
 
 @Controller('companies')
 @ApiBearerAuth('access-token')
@@ -47,8 +49,38 @@ export class CompaniesController {
   @Get()
   @Roles(Role.SUPERADMIN, Role.FACTORY, Role.DISTRIBUTOR, Role.AGENT)
   @ApiResponse({ type: GetAllCompanyResponseDto })
-  findAll(@Query() filters: CompanyFilterDto) {
-    return this.companiesService.findAll(filters);
+  findAll(
+    @Query() filters: CompanyFilterDto,
+    @Req() req: Request & { user: UserRequest },
+  ) {
+    return this.companiesService.findAll(filters, req.user);
+  }
+
+  @Get(':id/supply-chain')
+  @Roles(Role.SUPERADMIN)
+  @ApiResponse({ type: SupplyChainOverviewDto })
+  getSupplyChain(@Param('id') id: string) {
+    return this.companiesService.getSupplyChainOverview(id);
+  }
+
+  @Post(':id/supply-chain')
+  @Roles(Role.SUPERADMIN)
+  @ApiResponse({ type: SupplyChainOverviewDto })
+  addSupplyChainLink(
+    @Param('id') id: string,
+    @Body() dto: CreateSupplyChainLinkDto,
+  ) {
+    return this.companiesService.addSupplyChainLink(id, dto);
+  }
+
+  @Delete(':id/supply-chain/:childId')
+  @Roles(Role.SUPERADMIN)
+  @ApiResponse({ type: SupplyChainOverviewDto })
+  removeSupplyChainLink(
+    @Param('id') id: string,
+    @Param('childId') childId: string,
+  ) {
+    return this.companiesService.removeSupplyChainLink(id, childId);
   }
 
   @Get(':id')

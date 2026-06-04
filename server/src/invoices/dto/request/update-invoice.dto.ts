@@ -9,9 +9,10 @@ export class UpdateInvoiceDto extends PartialType(CreateInvoiceDto) {
   @IsEnum(LabelStatus)
   status: LabelStatus;
 
-  @ApiProperty()
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsString()
-  nextCompanyId: string;
+  nextCompanyId?: string;
 
   @IsString()
   @IsOptional()

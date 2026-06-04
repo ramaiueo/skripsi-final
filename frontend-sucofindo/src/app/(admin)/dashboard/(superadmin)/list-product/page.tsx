@@ -1,4 +1,5 @@
 import { Metadata } from "next";
+import { Suspense } from "react";
 import ProductList from "../superadmincomponents/ProductList"
 
 export const metadata: Metadata = {
@@ -25,7 +26,17 @@ export const metadata: Metadata = {
 
 
 const ManageProductPage = () => {
-    return <ProductList />
+    return (
+        <Suspense
+            fallback={
+                <div className="max-w-7xl mx-auto p-8 text-center text-slate-500">
+                    Memuat daftar produk...
+                </div>
+            }
+        >
+            <ProductList />
+        </Suspense>
+    )
 }
 
 export default ManageProductPage

@@ -15,6 +15,7 @@ import {
 import SuccessModal from "@/app/(admin)/dashboard/admincomponents/SuccessPopUpModal"
 import ErrorPopUpModal from "@/app/(admin)/dashboard/admincomponents/ErrorPopUpModal"
 import { useCompany } from "@/app/hooks/useCompany"
+import SupplyChainPartnersPanel from "../../../superadmincomponents/SupplyChainPartnersPanel"
 
 const COMPANY_TYPE_STYLE: Record<
     string,
@@ -314,6 +315,14 @@ export default function UpdateCompany() {
                         )}
                     </div>
                 </div>
+
+                {id && (
+                    <SupplyChainPartnersPanel
+                        companyId={id}
+                        companyName={formData.name || company?.name}
+                        companyType={formData.companyType || company?.companyType}
+                    />
+                )}
 
                 <div className="sticky bottom-0 z-10 -mx-2 px-2 py-4 bg-[#F7F8FA]/95 backdrop-blur-md border-t border-slate-200/80 rounded-2xl">
                     <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 max-w-5xl mx-auto">

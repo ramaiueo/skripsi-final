@@ -8,11 +8,13 @@ import ErrorPopUpModal from "./ErrorPopUpModal";
 import {
     useReturns,
     RETURN_REASON_LABELS,
-    RETURN_STATUS_LABELS,
     ReturnReason,
 } from "@/app/hooks/useReturns";
+import { RETURN_STATUS_LABELS } from "@/app/lib/returnFlowConfig";
+import ReturnFlowStepper from "./ReturnFlowStepper";
 import ReturnPhotoLightbox from "./ReturnPhotoLightbox";
-import { IoCameraOutline, IoImageOutline } from "react-icons/io5";
+import { IoCameraOutline, IoChevronDown, IoImageOutline } from "react-icons/io5";
+import type { ReturnRequest } from "@/app/hooks/useReturns";
 
 export default function ReturnReportForm() {
     const { createReturn, uploadPhoto, fetchReturns, returns, loading } = useReturns();
@@ -26,6 +28,9 @@ export default function ReturnReportForm() {
     const [showError, setShowError] = useState(false);
     const [errorMessage, setErrorMessage] = useState("");
     const [submitting, setSubmitting] = useState(false);
+    const [expandedReturnId, setExpandedReturnId] = useState<string | null>(
+        null
+    );
     const fileInputRef = useRef<HTMLInputElement>(null);
     const cameraInputRef = useRef<HTMLInputElement>(null);
 
@@ -229,7 +234,7 @@ export default function ReturnReportForm() {
             <SuccessPopUpModal
                 isOpen={showSuccess}
                 onClose={() => setShowSuccess(false)}
-                message="Laporan return berhasil dibuat. Barang akan diteruskan ke agent."
+                message="Return request berhasil dibuat. Menunggu review Agent."
             />
             <ErrorPopUpModal
                 isOpen={showError}
@@ -240,31 +245,113 @@ export default function ReturnReportForm() {
             {returns.length > 0 && (
                 <div className="rounded-2xl border border-white/80 bg-white/90 p-6 shadow-md backdrop-blur-sm">
                     <h3 className="text-lg font-semibold text-slate-900">
-                        Riwayat Return
+                        Riwayat & Status Return
                     </h3>
-                    <div className="mt-4 space-y-3">
+                    <p className="mt-1 text-sm text-slate-600">
+                        Klik item untuk melihat detail alur return.
+                    </p>
+                    <ul className="mt-4 divide-y divide-slate-200 rounded-lg border border-slate-200">
                         {returns.map((item) => (
-                            <div
+                            <RetailReturnHistoryItem
                                 key={item.id}
-                                className="rounded-lg border border-slate-200 p-4"
-                            >
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <span className="font-mono text-sm font-medium">
-                                        {item.labelId}
-                                    </span>
-                                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">
-                                        {RETURN_STATUS_LABELS[item.status]}
-                                    </span>
-                                </div>
-                                <p className="mt-1 text-sm text-slate-600">
-                                    {RETURN_REASON_LABELS[item.reason]}
-                                    {item.productName && ` · ${item.productName}`}
-                                </p>
-                            </div>
+                                item={item}
+                                isExpanded={expandedReturnId === item.id}
+                                onToggle={() =>
+                                    setExpandedReturnId((prev) =>
+                                        prev === item.id ? null : item.id
+                                    )
+                                }
+                            />
                         ))}
-                    </div>
+                    </ul>
                 </div>
             )}
         </div>
+    );
+}
+
+function RetailReturnHistoryItem({
+    item,
+    isExpanded,
+    onToggle,
+}: {
+    item: ReturnRequest;
+    isExpanded: boolean;
+    onToggle: () => void;
+}) {
+    return (
+        <li className="bg-white">
+            <button
+                type="button"
+                onClick={onToggle}
+                className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50"
+                aria-expanded={isExpanded}
+            >
+                <span
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${
+                        isExpanded
+                            ? "rotate-180 bg-blue-100 text-blue-800"
+                            : "bg-slate-100 text-slate-600"
+                    }`}
+                >
+                    <IoChevronDown className="h-5 w-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-slate-900">
+                        {item.productName ?? item.labelId}
+                    </p>
+                    <p className="mt-0.5 truncate font-mono text-xs text-slate-500">
+                        {item.labelId}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-600">
+                        {RETURN_REASON_LABELS[item.reason]} ·{" "}
+                        {new Date(item.createdAt).toLocaleDateString("id-ID")}
+                    </p>
+                </div>
+                <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+                    {RETURN_STATUS_LABELS[item.status]}
+                </span>
+            </button>
+
+            {isExpanded && (
+                <div className="border-t border-slate-100 bg-slate-50/80 px-4 py-4">
+                    <ReturnFlowStepper status={item.status} />
+                    {item.description && (
+                        <p className="mt-3 text-sm text-slate-600">
+                            <span className="font-medium">Deskripsi:</span>{" "}
+                            {item.description}
+                        </p>
+                    )}
+                    {item.status === "COMPLETED" && item.replacementLabelId && (
+                        <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                            <span className="font-medium">Label pengganti:</span>{" "}
+                            <span className="font-mono">
+                                {item.replacementLabelId}
+                            </span>
+                            {item.replacementInvoiceId && (
+                                <span className="block text-xs text-emerald-700/90 mt-1">
+                                    Invoice: {item.replacementInvoiceId}
+                                </span>
+                            )}
+                        </p>
+                    )}
+                    {item.photoUrl && (
+                        <div className="mt-3">
+                            <ReturnPhotoLightbox
+                                photoUrl={item.photoUrl}
+                                detail={{
+                                    labelId: item.labelId,
+                                    productName: item.productName,
+                                    reasonLabel: RETURN_REASON_LABELS[item.reason],
+                                    description: item.description,
+                                    statusLabel: RETURN_STATUS_LABELS[item.status],
+                                    createdAt: item.createdAt,
+                                }}
+                            />
+                        </div>
+                    )}
+                </div>
+            )}
+        </li>
     );
 }

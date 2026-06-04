@@ -1,10 +1,16 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { CreateCertificationDto } from './dto/request/create-certification.dto';
 import { UpdateCertificationDto } from './dto/request/update-certification.dto';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { handlePrismaError } from 'src/common/utils/prisma-exception.util';
 import { plainToInstance } from 'class-transformer';
 import { CreateCertificationResponseDto } from './dto/response/create-response.dto';
+import { generateCertificatePdf } from './certificate-pdf.generator';
+import { saveCertificatePdf } from './certificate-document.util';
 import {
   GetAllCertificationResponseDto,
   GetCertificationResponseDto,
@@ -15,6 +21,7 @@ import { meta } from 'src/types/meta.dto';
 import { UpdateCertificationResponseDto } from './dto/response/update-response.dto';
 import { deleteFileArray } from 'src/utils/fileHelper';
 import { DeleteCertificationResponseDto } from './dto/response/delete-response.dto';
+import { VerifyCertificationResponseDto } from './dto/response/verify-certification-response.dto';
 
 @Injectable()
 export class CertificationsService {
@@ -23,20 +30,57 @@ export class CertificationsService {
     createCertificationDto: CreateCertificationDto,
     filesMeta: { certificateMeta: any[] },
   ): Promise<CreateCertificationResponseDto> {
-    const { certificateMeta } = filesMeta;
+    const uploadedMeta = filesMeta.certificateMeta ?? [];
     const { name, expired, details, productId } = createCertificationDto;
     try {
+      const product = await this.prisma.product.findUnique({
+        where: { id: productId },
+      });
+      if (!product) {
+        throw new BadRequestException(
+          `Product with id ${productId} not found`,
+        );
+      }
+
       const certificate = await this.prisma.certification.create({
         data: {
           name: name,
           expired: new Date(expired),
           details: details,
-          productId: productId ?? undefined,
-          document: certificateMeta,
+          productId: productId,
+          document: [],
         },
       });
 
-      return plainToInstance(CreateCertificationResponseDto, certificate);
+      let documentMeta = uploadedMeta;
+
+      if (documentMeta.length === 0) {
+        const issuedAt = new Date();
+        const pdfBuffer = await generateCertificatePdf({
+          id: certificate.id,
+          name,
+          details,
+          expired: new Date(expired),
+          issuedAt,
+          product: {
+            name: product.name,
+            description: product.description,
+          },
+        });
+        const saved = await saveCertificatePdf(
+          certificate.id,
+          name,
+          pdfBuffer,
+        );
+        documentMeta = [saved];
+      }
+
+      const updated = await this.prisma.certification.update({
+        where: { id: certificate.id },
+        data: { document: documentMeta },
+      });
+
+      return plainToInstance(CreateCertificationResponseDto, updated);
     } catch (err) {
       handlePrismaError(err, 'Certificate');
     }
@@ -138,6 +182,38 @@ export class CertificationsService {
     }
   }
 
+  async verifyForPublic(
+    id: string,
+  ): Promise<VerifyCertificationResponseDto> {
+    try {
+      const certificate = await this.prisma.certification.findUnique({
+        where: { id: id.trim() },
+        include: {
+          Product: {
+            select: { id: true, name: true, description: true },
+          },
+        },
+      });
+      if (!certificate) {
+        throw new NotFoundException(`Certification with ID ${id} not found`);
+      }
+
+      const expiredAt = new Date(certificate.expired);
+      return plainToInstance(VerifyCertificationResponseDto, {
+        id: certificate.id,
+        name: certificate.name,
+        expired: certificate.expired,
+        details: certificate.details,
+        document: certificate.document,
+        productId: certificate.productId,
+        isExpired: expiredAt < new Date(),
+        product: certificate.Product,
+      });
+    } catch (err) {
+      handlePrismaError(err, 'Certification', id);
+    }
+  }
+
   async findCertificates(id: number): Promise<GetCertificationResponseDto[]> {
     try {
       const certificate = await this.prisma.certification.findMany({
@@ -159,17 +235,15 @@ export class CertificationsService {
     filesMeta?: { certificateMeta: any[] },
   ): Promise<UpdateCertificationResponseDto> {
     try {
-      const { name, expired, details } = updateCertificationDto;
+      const { name, expired, details, productId } = updateCertificationDto;
       const existingCert = await this.findOne(id);
       if (!existingCert) {
         throw new NotFoundException(`Certification with ID ${id} not found`);
       }
 
-      if (
-        filesMeta &&
-        filesMeta.certificateMeta &&
-        filesMeta.certificateMeta.length > 0
-      ) {
+      const uploadedMeta = filesMeta?.certificateMeta ?? [];
+
+      if (uploadedMeta.length > 0) {
         if (existingCert.document && options?.replaceCert) {
           await Promise.all(
             existingCert.document.map(async (cert) => {
@@ -185,19 +259,49 @@ export class CertificationsService {
         name: name ?? undefined,
         details: details ?? undefined,
         expired: expired ? new Date(expired) : undefined,
-        document:
-          filesMeta &&
-          filesMeta.certificateMeta &&
-          filesMeta.certificateMeta.length > 0
-            ? filesMeta.certificateMeta
-            : undefined,
+        ...(productId != null
+          ? { Product: { connect: { id: productId } } }
+          : {}),
+        document: uploadedMeta.length > 0 ? uploadedMeta : undefined,
       };
 
-      const update = await this.prisma.certification.update({
+      let updated = await this.prisma.certification.update({
         where: { id },
         data: updateData,
       });
-      return plainToInstance(UpdateCertificationResponseDto, update);
+
+      if (uploadedMeta.length === 0) {
+        const product = await this.prisma.product.findUnique({
+          where: { id: updated.productId },
+        });
+        if (product) {
+          if (existingCert.document?.length) {
+            await deleteFileArray(existingCert.document, 'certificationDoc');
+          }
+          const pdfBuffer = await generateCertificatePdf({
+            id: updated.id,
+            name: updated.name,
+            details: updated.details,
+            expired: updated.expired,
+            issuedAt: new Date(),
+            product: {
+              name: product.name,
+              description: product.description,
+            },
+          });
+          const saved = await saveCertificatePdf(
+            updated.id,
+            updated.name,
+            pdfBuffer,
+          );
+          updated = await this.prisma.certification.update({
+            where: { id },
+            data: { document: [saved] },
+          });
+        }
+      }
+
+      return plainToInstance(UpdateCertificationResponseDto, updated);
     } catch (err) {
       handlePrismaError(err, 'Certification', id);
     }

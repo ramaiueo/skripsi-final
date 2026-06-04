@@ -140,78 +140,55 @@ function ProductBatchCard({ journey }: { journey: CustomerJourney }) {
 
 function TimelineCard({
     item,
-    index,
 }: {
     item: CustomerJourney["timeline"][0]
-    index: number
 }) {
     const photoMatch = item.conditionNote.match(
         /Foto bukti: (uploads\/returns\/[^\s|]+)/
     )
     const photoPath = photoMatch?.[1]
-    const conditionText = stripReturnPhoto(item.conditionNote)
+    const note = stripReturnPhoto(item.description)
+    const qcNote =
+        item.stageLabel === "QC Checklist Pabrik"
+            ? stripReturnPhoto(item.conditionNote)
+            : ""
+    const displayNote =
+        note && note !== item.title && note !== qcNote ? note : qcNote || ""
 
     return (
-        <div className="relative pb-10 last:pb-0">
-            <div className="absolute -left-[calc(1.5rem+6px)] top-1 flex h-3 w-3 items-center justify-center rounded-full border-2 border-white bg-blue-900 ring-4 ring-blue-100">
-                <span className="sr-only">Tahap {index + 1}</span>
-            </div>
+        <div className="relative pb-8 last:pb-0">
+            <div className="absolute -left-[calc(1.5rem+5px)] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-blue-900" />
             <div
-                className={`rounded-xl border p-5 ${
+                className={`rounded-lg border p-4 ${
                     item.isReturnEvent
-                        ? "border-amber-200 bg-amber-50/60"
+                        ? "border-amber-200 bg-amber-50/50"
                         : "border-slate-200 bg-white"
                 }`}
             >
                 <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-900">
+                    <span className="text-xs font-medium text-blue-900">
                         {item.stageLabel}
                     </span>
                     {item.isReturnEvent && (
-                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-900">
-                            Return
-                        </span>
+                        <span className="text-xs text-amber-800">· Return</span>
                     )}
                 </div>
-                <h4 className="mt-2 text-base font-semibold text-slate-900">
+                <h4 className="mt-1 text-base font-semibold text-slate-900">
                     {item.title}
                 </h4>
-                <p className="mt-1 text-sm text-slate-700">
+                <p className="mt-1 text-sm text-slate-500">
                     {formatDate(item.occurredAt)}
                 </p>
+                <p className="mt-2 text-sm text-slate-700">
+                    {item.companyName}
+                    {item.handlerName ? ` · ${item.handlerName}` : ""}
+                </p>
 
-                <div className="mt-4 grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-black">
-                    <p className="text-black">
-                        <span className="font-semibold text-black">Lewat:</span>{" "}
-                        <span className="font-medium text-black">
-                            {item.companyName}
-                        </span>{" "}
-                        <span className="text-slate-700">({item.companyType})</span>
+                {displayNote && (
+                    <p className="mt-3 border-t border-slate-100 pt-3 text-sm leading-relaxed text-slate-600">
+                        {displayNote}
                     </p>
-                    {item.handlerName && (
-                        <p className="text-black">
-                            <span className="font-semibold text-black">PIC:</span>{" "}
-                            <span className="font-medium text-black">
-                                {item.handlerName}
-                            </span>
-                        </p>
-                    )}
-                    <p className="text-black">
-                        <span className="font-semibold text-black">
-                            Kondisi / catatan diterima:
-                        </span>{" "}
-                        <span className="font-medium text-black">
-                            {conditionText || "—"}
-                        </span>
-                    </p>
-                </div>
-
-                {item.description &&
-                    stripReturnPhoto(item.description) !== conditionText && (
-                        <p className="mt-3 text-sm leading-relaxed text-black">
-                            {stripReturnPhoto(item.description)}
-                        </p>
-                    )}
+                )}
 
                 {photoPath && (
                     <a
@@ -223,7 +200,7 @@ function TimelineCard({
                         <img
                             src={getImageUrl(photoPath)}
                             alt="Foto bukti"
-                            className="max-h-40 rounded-lg border border-slate-200 object-cover"
+                            className="max-h-36 rounded-md border border-slate-200 object-cover"
                         />
                     </a>
                 )}
@@ -293,12 +270,8 @@ const JourneyProduct: React.FC<Props> = ({ labelId }) => {
                     </p>
                 ) : (
                     <div className="relative border-l-2 border-blue-200 pl-8">
-                        {journey.timeline.map((item, index) => (
-                            <TimelineCard
-                                key={item.id}
-                                item={item}
-                                index={index}
-                            />
+                        {journey.timeline.map((item) => (
+                            <TimelineCard key={item.id} item={item} />
                         ))}
                     </div>
                 )}

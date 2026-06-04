@@ -12,6 +12,7 @@ async function bootstrap() {
     path.join(__dirname, '..', 'uploads', 'reservationLetters'),
     path.join(__dirname, '..', 'uploads', 'proposalLetters'),
     path.join(__dirname, '..', 'uploads', 'returns'),
+    path.join(__dirname, '..', 'uploads', 'certificationDocs'),
   ];
   uploadDirs.forEach((dir) => {
     if (!fs.existsSync(dir)) {

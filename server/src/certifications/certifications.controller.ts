@@ -31,6 +31,7 @@ import {
 } from './dto/response/read-response.dto';
 import { UpdateCertificationResponseDto } from './dto/response/update-response.dto';
 import { DeleteCertificationResponseDto } from './dto/response/delete-response.dto';
+import { VerifyCertificationResponseDto } from './dto/response/verify-certification-response.dto';
 
 @Controller('certifications')
 export class CertificationsController {
@@ -91,6 +92,13 @@ export class CertificationsController {
   findProductCerts(@Param('id') id: string) {
     return this.certificationsService.findCertificates(+id);
   }
+
+  @Get('verify/:id')
+  @ApiResponse({ type: VerifyCertificationResponseDto })
+  verify(@Param('id') id: string) {
+    return this.certificationsService.verifyForPublic(id);
+  }
+
   @Get(':id')
   @ApiResponse({ type: GetCertificationResponseDto })
   findOne(@Param('id') id: string) {

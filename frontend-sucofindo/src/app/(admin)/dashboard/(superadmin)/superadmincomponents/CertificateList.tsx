@@ -14,6 +14,7 @@ import {
 } from "react-icons/io5"
 import SuccessModal from "../../admincomponents/SuccessPopUpModal"
 import Pagination from "../../admincomponents/Pagination"
+import CertificateDownloadButton from "../../admincomponents/CertificateDownloadButton"
 import { Certificate } from "@/app/type/types"
 import { useCertificate } from "@/app/hooks/useCertificate"
 import { useProduct } from "@/app/hooks/useProduct"
@@ -297,11 +298,21 @@ const CertificateList = () => {
                                     )}
 
                                     {hasDoc && (
-                                        <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-teal-700">
-                                            <IoDocumentText className="h-3.5 w-3.5" />
-                                            {(cert.document?.length ?? 0)} dokumen
-                                            terlampir
-                                        </p>
+                                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                                            <p className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700">
+                                                <IoDocumentText className="h-3.5 w-3.5" />
+                                                {(cert.document?.length ?? 0)} dokumen
+                                                terlampir
+                                            </p>
+                                            {cert.document?.[0]?.path && (
+                                                <CertificateDownloadButton
+                                                    variant="compact"
+                                                    filePath={cert.document[0].path}
+                                                    certificateId={cert.id}
+                                                    certificateName={cert.name}
+                                                />
+                                            )}
+                                        </div>
                                     )}
 
                                     <div className="mt-5 pt-4 border-t border-slate-100 flex gap-2">

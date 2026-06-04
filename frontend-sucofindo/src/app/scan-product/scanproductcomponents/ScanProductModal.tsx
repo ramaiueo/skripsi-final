@@ -9,70 +9,92 @@ interface Props {
 const ScanProduct: React.FC<Props> = ({ onLabelCode }) => {
     const [mode, setMode] = useState<"camera" | "code">("camera")
     const [labelId, setLabelId] = useState<string>("")
-    const isTransitioningRef = useRef(false)
+    const onLabelCodeRef = useRef(onLabelCode)
     const scannerRef = useRef<Html5Qrcode | null>(null)
     const isScanningRef = useRef(false)
+    const mountedRef = useRef(true)
 
     useEffect(() => {
-        if (scannerRef.current) return
-        scannerRef.current = new Html5Qrcode("reader")
+        onLabelCodeRef.current = onLabelCode
+    }, [onLabelCode])
 
+    useEffect(() => {
+        mountedRef.current = true
         return () => {
-            const cleanupScanner = async () => {
-                try {
-                    if (isScanningRef.current) {
-                        await scannerRef.current?.stop()
-                        isScanningRef.current = false
-                    }
-                    await scannerRef.current?.clear()
-                } catch (err) {
-                    console.warn("Cleanup error:", err)
-                }
-            }
-            cleanupScanner()
+            mountedRef.current = false
         }
     }, [])
 
+    const stopScanner = async () => {
+        if (!scannerRef.current || !isScanningRef.current) return
+        try {
+            await scannerRef.current.stop()
+        } catch {
+            /* AbortError: video sudah dilepas dari DOM — aman diabaikan */
+        } finally {
+            isScanningRef.current = false
+        }
+    }
+
     useEffect(() => {
-        const toggleScanner = async () => {
-            if (!scannerRef.current || isTransitioningRef.current) return
+        let cancelled = false
 
-            isTransitioningRef.current = true
-
-            if (mode === "camera") {
-                if (isScanningRef.current) {
-                    await scannerRef.current.stop().catch(() => {})
-                    isScanningRef.current = false
-                }
-
-                try {
-                    await scannerRef.current.start(
-                        { facingMode: "environment" },
-                        { fps: 20 },
-                        (decodedText) => {
-                            onLabelCode(decodedText)
-                            if (isScanningRef.current) {
-                                scannerRef.current?.stop().finally(() => {
-                                    isScanningRef.current = false
-                                })
-                            }
-                        },
-                        (err) => console.warn("QR error:", err)
-                    )
-                    isScanningRef.current = true
-                } catch (err) {
-                    console.error("Failed to start scanner:", err)
-                }
-            } else if (isScanningRef.current) {
-                await scannerRef.current.stop().catch(() => {})
-                isScanningRef.current = false
+        const run = async () => {
+            if (!scannerRef.current) {
+                scannerRef.current = new Html5Qrcode("reader")
             }
 
-            isTransitioningRef.current = false
+            if (mode !== "camera") {
+                await stopScanner()
+                return
+            }
+
+            await stopScanner()
+            if (cancelled || !mountedRef.current) return
+
+            try {
+                await scannerRef.current.start(
+                    { facingMode: "environment" },
+                    { fps: 10 },
+                    (decodedText) => {
+                        onLabelCodeRef.current(decodedText.trim())
+                        void stopScanner()
+                    },
+                    () => {
+                        /* frame tanpa QR — normal, jangan log tiap frame */
+                    }
+                )
+                if (!cancelled) {
+                    isScanningRef.current = true
+                }
+            } catch (err) {
+                if (!cancelled) {
+                    console.warn("Scanner start skipped:", err)
+                }
+            }
         }
 
-        toggleScanner()
-    }, [mode, onLabelCode])
+        void run()
+
+        return () => {
+            cancelled = true
+            void stopScanner()
+        }
+    }, [mode])
+
+    useEffect(() => {
+        return () => {
+            void (async () => {
+                await stopScanner()
+                try {
+                    await scannerRef.current?.clear()
+                } catch {
+                    /* ignore */
+                }
+                scannerRef.current = null
+            })()
+        }
+    }, [])
 
     const switchMode = (m: "camera" | "code") => {
         setMode(m)
@@ -110,30 +132,35 @@ const ScanProduct: React.FC<Props> = ({ onLabelCode }) => {
                 </div>
                 <p className="text-sm text-slate-500">
                     {mode === "camera"
-                        ? "Arahkan kamera ke QR pada label produk"
-                        : "Masukkan ID label jika QR tidak terbaca"}
+                        ? "Arahkan kamera ke QR label produk atau sertifikat"
+                        : "Masukkan kode jika QR tidak terbaca"}
                 </p>
             </div>
 
             <div className="grid gap-6 lg:grid-cols-5 lg:gap-8">
                 <div className="lg:col-span-3">
-                    {mode === "camera" ? (
-                        <div className="overflow-hidden rounded-lg border border-slate-300 bg-slate-900">
-                            <div className="border-b border-slate-700 bg-slate-800 px-4 py-2 text-xs font-medium text-slate-300">
-                                Scanner aktif
-                            </div>
-                            <div
-                                id="reader"
-                                className="min-h-[280px] w-full [&_video]:rounded-none"
-                            />
+                    {/* #reader tetap di DOM agar video.play() tidak terputus saat ganti mode */}
+                    <div
+                        className={`overflow-hidden rounded-lg border border-slate-300 bg-slate-900 ${
+                            mode === "camera" ? "" : "hidden"
+                        }`}
+                    >
+                        <div className="border-b border-slate-700 bg-slate-800 px-4 py-2 text-xs font-medium text-slate-300">
+                            Scanner aktif
                         </div>
-                    ) : (
+                        <div
+                            id="reader"
+                            className="min-h-[280px] w-full [&_video]:rounded-none"
+                        />
+                    </div>
+
+                    {mode === "code" && (
                         <div className="rounded-lg border border-slate-200 bg-slate-50 p-6 sm:p-8">
                             <label
                                 htmlFor="label-code-input"
                                 className="mb-2 block text-sm font-medium text-slate-700"
                             >
-                                Kode label produk
+                                Kode label atau sertifikat
                             </label>
                             <input
                                 id="label-code-input"
@@ -145,7 +172,7 @@ const ScanProduct: React.FC<Props> = ({ onLabelCode }) => {
                                         onLabelCode(labelId.trim())
                                     }
                                 }}
-                                placeholder="contoh: KaosPrinting-1"
+                                placeholder="contoh: INVOICE-... atau ID sertifikat"
                                 className="w-full max-w-sm rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
                             />
                             <button
@@ -156,7 +183,7 @@ const ScanProduct: React.FC<Props> = ({ onLabelCode }) => {
                                 disabled={!labelId.trim()}
                                 className="mt-4 rounded-lg bg-blue-900 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
                             >
-                                Lacak produk
+                                Verifikasi
                             </button>
                         </div>
                     )}
@@ -170,13 +197,13 @@ const ScanProduct: React.FC<Props> = ({ onLabelCode }) => {
                     </h2>
                     <p className="mt-2 text-sm leading-relaxed text-slate-600">
                         {mode === "camera"
-                            ? "Izinkan akses kamera saat diminta. QR yang valid akan menampilkan riwayat perjalanan produk."
-                            : "Gunakan opsi ini jika kamera tidak tersedia atau kode rusak. Masukkan teks persis seperti pada label."}
+                            ? "Izinkan akses kamera. QR label produk atau sertifikat akan ditampilkan hasil verifikasinya."
+                            : "Gunakan opsi ini jika kamera tidak tersedia atau kode rusak."}
                     </p>
                     <ul className="mt-5 space-y-2 text-sm text-slate-600">
                         <li>Data tercatat di blockchain</li>
-                        <li>Riwayat dari pabrik hingga retail</li>
-                        <li>Tidak perlu login untuk konsumen</li>
+                        <li>Label produk → riwayat perjalanan</li>
+                        <li>Sertifikat → verifikasi dokumen resmi</li>
                     </ul>
                 </div>
             </div>

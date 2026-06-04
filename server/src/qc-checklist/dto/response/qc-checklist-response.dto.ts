@@ -66,6 +66,10 @@ export class QcChecklistResponseDto {
   @Expose()
   @ApiResponseProperty()
   updatedAt: Date;
+
+  @Expose()
+  @ApiResponseProperty({ type: [String] })
+  labelIds?: string[];
 }
 
 export class QcPendingInvoiceDto {

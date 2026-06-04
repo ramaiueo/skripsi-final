@@ -6,9 +6,11 @@ import { useEffect, useMemo, useState } from "react"
 import { Label } from "@/app/type/types"
 import ProductRetailsPage from "../../admincomponents/productRetails"
 import { useLabels } from "@/app/hooks/useLabels"
+import { useProduct } from "@/app/hooks/useProduct"
 
 const ListBarangPage = () => {
     const { fetchRetailListLabels, labels, loading } = useLabels()
+    const { fetchProducts, products } = useProduct()
     const [searchQuery, setSearchQuery] = useState("")
     const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
 
@@ -25,6 +27,18 @@ const ListBarangPage = () => {
             fetchRetailListLabels(loggedInUser.companyId)
         }
     }, [fetchRetailListLabels])
+
+    useEffect(() => {
+        fetchProducts()
+    }, [fetchProducts])
+
+    const productNameById = useMemo(() => {
+        const map: Record<number, string> = {}
+        for (const p of products) {
+            map[Number(p.id)] = p.name
+        }
+        return map
+    }, [products])
 
     const statusFilters = [
         {
@@ -49,7 +63,9 @@ const ListBarangPage = () => {
 
     const filteredLabels = useMemo(() => {
         return labels.filter((label: Label) => {
-            const matchSearch = label.id
+            const productName =
+                productNameById[Number(label.productId)] ?? ""
+            const matchSearch = productName
                 .toLowerCase()
                 .includes(searchQuery.toLowerCase())
             const matchCategory =
@@ -59,7 +75,7 @@ const ListBarangPage = () => {
 
             return matchSearch && matchCategory
         })
-    }, [labels, searchQuery, selectedCategory])
+    }, [labels, searchQuery, selectedCategory, productNameById])
 
     return (
         <>

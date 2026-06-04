@@ -92,7 +92,7 @@ export class ReturnsController {
   }
 
   @Patch(':id/process')
-  @Roles(Role.AGENT, Role.DISTRIBUTOR, Role.FACTORY, Role.SUPERADMIN)
+  @Roles(Role.AGENT, Role.DISTRIBUTOR, Role.FACTORY)
   @ApiResponse({ type: ReturnResponseDto })
   process(
     @Param('id') id: string,
@@ -103,7 +103,7 @@ export class ReturnsController {
   }
 
   @Patch(':id/reject')
-  @Roles(Role.AGENT, Role.DISTRIBUTOR, Role.FACTORY, Role.SUPERADMIN)
+  @Roles(Role.AGENT, Role.DISTRIBUTOR, Role.FACTORY)
   @ApiResponse({ type: ReturnResponseDto })
   reject(
     @Param('id') id: string,

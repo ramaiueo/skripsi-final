@@ -46,6 +46,8 @@ export function usePenjualan() {
     
     return {
         fetchHistories,
-        histories
+        histories,
+        loading,
+        error,
     }
 }

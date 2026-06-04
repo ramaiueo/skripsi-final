@@ -3,28 +3,45 @@
 import { useEffect, useState } from "react";
 import ReturnReportForm from "../admincomponents/ReturnReportForm";
 import ReturnProcessList from "../admincomponents/ReturnProcessList";
+import type { ReturnProcessRole } from "@/app/lib/returnFlowConfig";
 
-type UserRole = "RETAIL" | "AGENT" | "DISTRIBUTOR" | "FACTORY" | "SUPERADMIN" | string;
+type UserRole =
+    | "RETAIL"
+    | "AGENT"
+    | "DISTRIBUTOR"
+    | "FACTORY"
+    | "SUPERADMIN"
+    | string;
 
 const PROCESS_CONFIG: Record<
     string,
-    { title: string; subtitle: string }
+    {
+        title: string;
+        subtitle: string;
+        processRole?: ReturnProcessRole;
+    }
 > = {
     AGENT: {
-        title: "Return Masuk - Agent",
-        subtitle: "Terima dan teruskan return dari retail ke distributor",
+        title: "Return — Review Agent",
+        subtitle:
+            "Review request dari retail. Scan QR label untuk setujui atau tolak.",
+        processRole: "AGENT",
     },
     DISTRIBUTOR: {
-        title: "Return Masuk - Distributor",
-        subtitle: "Terima dan teruskan return dari agent ke pabrik",
+        title: "Return — Konfirmasi Distributor",
+        subtitle:
+            "Konfirmasi penerimaan barang return. Scan QR label sebelum approve/reject.",
+        processRole: "DISTRIBUTOR",
     },
     FACTORY: {
-        title: "Return Masuk - Pabrik",
-        subtitle: "Terima return dari distributor dan tandai selesai",
+        title: "Return — Final Pabrik",
+        subtitle:
+            "Persetujuan akhir + terbitkan label pengganti (replace). Scan QR label wajib.",
+        processRole: "FACTORY",
     },
     SUPERADMIN: {
-        title: "Semua Return",
-        subtitle: "Kelola seluruh return di sistem",
+        title: "Monitoring Return",
+        subtitle: "Lihat seluruh alur return di sistem (read-only)",
     },
 };
 
@@ -70,6 +87,7 @@ export default function ReturnPage() {
                 title={config.title}
                 subtitle={config.subtitle}
                 canProcess={role !== "SUPERADMIN"}
+                processRole={config.processRole}
             />
         </div>
     );

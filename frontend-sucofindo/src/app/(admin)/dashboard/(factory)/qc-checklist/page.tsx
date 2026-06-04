@@ -73,10 +73,10 @@ export default function QcChecklistPage() {
                     QC Checklist Pabrik
                 </h2>
                 <p className="mt-1 max-w-2xl text-sm text-slate-600">
-                    Sebelum barang keluar pabrik, lakukan pemeriksaan kualitas.
-                    Invoice yang sudah di-QC (lolos maupun tidak lolos) ada di{" "}
-                    <strong>Riwayat QC</strong>. Hanya yang <strong>lolos QC</strong>{" "}
-                    yang dapat dilanjutkan ke pengecekkan dan pengiriman.
+                    Setelah mendaftarkan batch di Print Label, lakukan QC di sini.
+                    QR label PDF digenerate otomatis saat batch <strong>lolos QC</strong>.
+                    Hanya yang lolos yang dapat dilanjutkan ke pengecekkan dan
+                    pengiriman.
                 </p>
             </div>
 

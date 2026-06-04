@@ -73,19 +73,20 @@ model Certification {
 }
 
 model Label {
-  id             String          @id // NAMA-TANGGAL-BATCH-0001 - NAMA-TANGGAL-BATCH-1000
-  qrCode         Json // Gambar QR 
-  status         LabelStatus
-  Product        Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
-  productId      Int
-  Invoice        Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  invoiceId      String
-  Penjualan      Penjualan?      @relation(fields: [penjualanId], references: [id], onDelete: SetNull)
-  penjualanId    String?
-  trackings      Tracking[]
-  returnRequests ReturnRequest[]
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  id                   String          @id // NAMA-TANGGAL-BATCH-0001 - NAMA-TANGGAL-BATCH-1000
+  qrCode               Json // Gambar QR 
+  status               LabelStatus
+  Product              Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId            Int
+  Invoice              Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  invoiceId            String
+  Penjualan            Penjualan?      @relation(fields: [penjualanId], references: [id], onDelete: SetNull)
+  penjualanId          String?
+  trackings            Tracking[]
+  returnRequests       ReturnRequest[] @relation("ReturnedLabel")
+  replacementForReturn ReturnRequest?  @relation("ReplacementLabel")
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
 }
 
 model Invoice {
@@ -101,6 +102,10 @@ model Invoice {
 
   nextCompanyId String? // next company
   nextCompany   Company? @relation("NextCompany", fields: [nextCompanyId], references: [id], onDelete: SetNull)
+
+  plannedLabelCount Int?
+  printTitle        String?
+  printDescription  String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -149,38 +154,60 @@ model Company {
   returnRequests   ReturnRequest[]
   returnFrom       ReturnHistory[] @relation("ReturnFromCompany")
   returnTo         ReturnHistory[] @relation("ReturnToCompany")
+  downstreamLinks  SupplyChainLink[] @relation("SupplyChainParent")
+  upstreamLinks    SupplyChainLink[] @relation("SupplyChainChild")
+}
+
+/// Mitra resmi rantai tertutup: pabrik→distributor→agen→retail (sesuai seed brand)
+model SupplyChainLink {
+  id        String   @id @default(cuid())
+  parentId  String
+  childId   String
+  Parent    Company  @relation("SupplyChainParent", fields: [parentId], references: [id], onDelete: Cascade)
+  Child     Company  @relation("SupplyChainChild", fields: [childId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([parentId, childId])
+  @@index([parentId])
+  @@index([childId])
 }
 
 model ReturnRequest {
-  id          String         @id
-  labelId     String
-  Label       Label          @relation(fields: [labelId], references: [id], onDelete: Cascade)
-  initiatedBy String
-  Initiator   User           @relation("ReturnInitiator", fields: [initiatedBy], references: [id], onDelete: Cascade)
-  companyId   String
-  Company     Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  id                  String            @id
+  labelId             String
+  Label               Label             @relation("ReturnedLabel", fields: [labelId], references: [id], onDelete: Cascade)
+  initiatedBy         String
+  Initiator           User              @relation("ReturnInitiator", fields: [initiatedBy], references: [id], onDelete: Cascade)
+  companyId           String
+  Company             Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
   reason              ReturnReason
   description         String?
   photoUrl            String?
-  previousLabelStatus LabelStatus @default(ARRIVED_AT_RETAIL)
-  status              ReturnStatus   @default(PENDING)
-  histories   ReturnHistory[]
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  previousLabelStatus LabelStatus       @default(ARRIVED_AT_RETAIL)
+  status              ReturnStatus      @default(PENDING)
+  resolution          ReturnResolution?
+  replacementLabelId  String?           @unique
+  ReplacementLabel    Label?            @relation("ReplacementLabel", fields: [replacementLabelId], references: [id], onDelete: SetNull)
+  replacementInvoiceId String?
+  histories           ReturnHistory[]
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
 }
 
 model ReturnHistory {
-  id              String        @id @default(cuid())
+  id              String               @id @default(cuid())
   returnRequestId String
-  ReturnRequest   ReturnRequest @relation(fields: [returnRequestId], references: [id], onDelete: Cascade)
+  ReturnRequest   ReturnRequest        @relation(fields: [returnRequestId], references: [id], onDelete: Cascade)
   handledBy       String
-  Handler         User          @relation(fields: [handledBy], references: [id], onDelete: Cascade)
+  Handler         User                 @relation(fields: [handledBy], references: [id], onDelete: Cascade)
   fromCompanyId   String
-  FromCompany     Company       @relation("ReturnFromCompany", fields: [fromCompanyId], references: [id], onDelete: Cascade)
+  FromCompany     Company              @relation("ReturnFromCompany", fields: [fromCompanyId], references: [id], onDelete: Cascade)
   toCompanyId     String?
-  ToCompany       Company?      @relation("ReturnToCompany", fields: [toCompanyId], references: [id], onDelete: SetNull)
+  ToCompany       Company?             @relation("ReturnToCompany", fields: [toCompanyId], references: [id], onDelete: SetNull)
+  action          ReturnHistoryAction
+  scannedLabelId  String?
   notes           String?
-  createdAt       DateTime      @default(now())
+  createdAt       DateTime             @default(now())
 }
 
 model StockLevel {
@@ -262,6 +289,7 @@ enum TrackStatus {
   RETURN_FORWARDED
   RETURN_COMPLETED
   RETURN_REJECTED
+  RETURN_REPLACEMENT_ISSUED
 }
 
 enum ReturnReason {
@@ -273,11 +301,21 @@ enum ReturnReason {
 
 enum ReturnStatus {
   PENDING
-  IN_TRANSIT_TO_AGENT
-  IN_TRANSIT_TO_DISTRIBUTOR
-  IN_TRANSIT_TO_FACTORY
+  AWAITING_DISTRIBUTOR_CONFIRM
+  AWAITING_FACTORY_APPROVAL
   COMPLETED
   REJECTED
+}
+
+enum ReturnResolution {
+  REPLACE
+}
+
+enum ReturnHistoryAction {
+  CREATED
+  APPROVED
+  REJECTED
+  REPLACEMENT_ISSUED
 }
 
 enum Role {

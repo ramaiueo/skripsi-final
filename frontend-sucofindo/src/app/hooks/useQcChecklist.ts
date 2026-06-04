@@ -21,6 +21,7 @@ export type QcChecklist = {
     companyId: string;
     createdAt: string;
     updatedAt: string;
+    labelIds?: string[];
 };
 
 export type QcPendingInvoice = {

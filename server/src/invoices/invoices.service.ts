@@ -11,6 +11,7 @@ import {
   CompanyType,
   LabelStatus,
   Prisma,
+  QcResult,
   Role,
   TrackStatus,
 } from '@prisma/client'; // Make sure to import enums from Prisma
@@ -19,6 +20,7 @@ import { handlePrismaError } from 'src/common/utils/prisma-exception.util';
 import { plainToInstance } from 'class-transformer';
 import { InvoiceFilterDto } from './dto/request/invoice-filter.dto';
 import { UpdateInvoiceDto } from './dto/request/update-invoice.dto';
+import { resolveTrackingTitleDescription } from '../tracking/tracking-copy.util';
 import {
   GetAllInvoiceResponseDto,
   GetInvoiceResponseDto,
@@ -30,6 +32,7 @@ import {
 } from './invoice-pdf.generator';
 import { StockLevelService } from 'src/stock-level/stock-level.service';
 import { QcChecklistService } from 'src/qc-checklist/qc-checklist.service';
+import { assertSupplyChainPartner } from 'src/companies/supply-chain-link.util';
 
 @Injectable()
 export class InvoicesService {
@@ -100,7 +103,21 @@ export class InvoicesService {
           );
         }
 
-        // 5. Create Invoice
+        const nextCompanyId = createInvoiceDto.nextCompanyId?.trim();
+        if (!nextCompanyId) {
+          throw new BadRequestException(
+            'Distributor tujuan wajib dipilih dari rantai mitra pabrik.',
+          );
+        }
+        if (user.companyId) {
+          await assertSupplyChainPartner(
+            this.prisma,
+            user.companyId,
+            nextCompanyId,
+          );
+        }
+
+        // 5. Create Invoice (QR label digenerate setelah lolos QC)
         const invoice = await tx.invoice.create({
           data: {
             id: invoiceId,
@@ -108,39 +125,14 @@ export class InvoicesService {
             status: defStatus,
             qrCode: {}, // placeholder doang
             companyId: user.companyId,
-            nextCompanyId: createInvoiceDto.nextCompanyId,
+            nextCompanyId,
+            plannedLabelCount: totalLabel,
+            printTitle: title,
+            printDescription: description,
           },
         });
 
-        // 6. Create Labels (totalLabel times)
-        for (let i = 1; i <= totalLabel; i++) {
-          const seq = String(i).padStart(4, '0'); // 0001, 0002, ...
-          const labelId = `${invoiceId}-${seq}`;
-
-          await tx.label.create({
-            data: {
-              id: labelId,
-              qrCode: {}, // placeholder doang
-              status: defStatus,
-              productId: productId,
-              invoiceId: invoiceId,
-            },
-          });
-
-          await tx.tracking.create({
-            data: {
-              userId: user.id,
-              companyType: CompanyType.FACTORY,
-              title: title,
-              description: description,
-              status: TrackStatus.FACTORY_DONE,
-              labelId: labelId,
-              companyId: user.companyId,
-            },
-          });
-        }
-
-        // 7. Create InvoicePIC relationships
+        // 6. Create InvoicePIC relationships
         // await Promise.all(
         //   PICIds.map((userId) =>
         //     tx.invoicePIC.create({
@@ -156,13 +148,6 @@ export class InvoicesService {
             userId,
             invoiceId,
           },
-        });
-
-        await this.stockLevelService.incrementOnLabelGeneration(tx, {
-          companyId: user.companyId,
-          productId,
-          amount: totalLabel,
-          invoiceId,
         });
 
         const result = await tx.invoice.findUnique({
@@ -188,6 +173,111 @@ export class InvoicesService {
     }
   }
 
+  async generateLabelsAfterQcPassed(
+    invoiceId: string,
+    user: UserRequest,
+  ): Promise<{ id: string; labelIds: string[] }> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const invoice = await tx.invoice.findUnique({
+          where: { id: invoiceId },
+          include: {
+            labels: { select: { id: true } },
+            qcChecklist: true,
+            Product: true,
+          },
+        });
+
+        if (!invoice) {
+          throw new NotFoundException(`Invoice with ID ${invoiceId} not found`);
+        }
+
+        if (
+          user.role !== Role.SUPERADMIN &&
+          user.companyId !== invoice.companyId
+        ) {
+          throw new UnauthorizedException(
+            'User is not permitted to generate labels for this invoice.',
+          );
+        }
+
+        if (
+          !invoice.qcChecklist ||
+          invoice.qcChecklist.result !== QcResult.PASSED
+        ) {
+          throw new BadRequestException(
+            'Invoice harus lulus QC Checklist sebelum QR label dapat digenerate',
+          );
+        }
+
+        if (invoice.labels.length > 0) {
+          return {
+            id: invoice.id,
+            labelIds: invoice.labels.map((l) => l.id),
+          };
+        }
+
+        const totalLabel = invoice.plannedLabelCount ?? 0;
+        if (totalLabel <= 0) {
+          throw new BadRequestException(
+            'Jumlah label rencana tidak valid pada invoice ini',
+          );
+        }
+
+        const defStatus = LabelStatus.FACTORY_DONE;
+        const title =
+          invoice.printTitle?.trim() ||
+          `Label for ${invoice.Product.name}`;
+        const description =
+          invoice.printDescription?.trim() ||
+          `Generated ${totalLabel} labels after QC for ${invoice.Product.name}`;
+
+        for (let i = 1; i <= totalLabel; i++) {
+          const seq = String(i).padStart(4, '0');
+          const labelId = `${invoiceId}-${seq}`;
+
+          await tx.label.create({
+            data: {
+              id: labelId,
+              qrCode: {},
+              status: defStatus,
+              productId: invoice.productId,
+              invoiceId,
+            },
+          });
+
+          await tx.tracking.create({
+            data: {
+              userId: user.id,
+              companyType: CompanyType.FACTORY,
+              title,
+              description,
+              status: TrackStatus.FACTORY_DONE,
+              labelId,
+              companyId: invoice.companyId,
+            },
+          });
+        }
+
+        await this.stockLevelService.incrementOnLabelGeneration(tx, {
+          companyId: invoice.companyId,
+          productId: invoice.productId,
+          amount: totalLabel,
+          invoiceId,
+        });
+
+        const labelIds = Array.from({ length: totalLabel }, (_, i) => {
+          const seq = String(i + 1).padStart(4, '0');
+          return `${invoiceId}-${seq}`;
+        });
+
+        return { id: invoiceId, labelIds };
+      });
+    } catch (err) {
+      handlePrismaError(err, 'Invoice', invoiceId);
+    }
+  }
+
   async findAll(
     filters: InvoiceFilterDto,
     user: UserRequest,
@@ -210,7 +300,7 @@ export class InvoicesService {
         // },
       };
       const orderBy: Prisma.InvoiceOrderByWithRelationInput = {};
-      if (sortBy && ['productId'].includes(sortBy)) {
+      if (sortBy && ['productId', 'createdAt'].includes(sortBy)) {
         orderBy[sortBy] = sortOrder === 'desc' ? 'desc' : 'asc';
       } else {
         orderBy.productId = 'asc';
@@ -267,6 +357,14 @@ export class InvoicesService {
         throw new NotFoundException(`Invoice with ID ${id} not found`);
       }
 
+      if (invoice.labels.length === 0) {
+        throw new BadRequestException(
+          'QR label belum digenerate. Lolos QC Checklist terlebih dahulu.',
+        );
+      }
+
+      await this.qcChecklistService.assertInvoicePassedQc(id);
+
       const pdfData: InvoicePdfData = {
         id: invoice.id,
         status: invoice.status,
@@ -298,8 +396,9 @@ export class InvoicesService {
 
   async findOne(id: string, user: UserRequest): Promise<GetInvoiceResponseDto> {
     try {
+      const normalizedId = id.trim();
       const invoice = await this.prisma.invoice.findUnique({
-        where: { id },
+        where: { id: normalizedId },
         include: {
           labels: { select: { id: true } },
           PICs: { include: { User: { select: { companyId: true } } } },
@@ -329,7 +428,8 @@ export class InvoicesService {
     user: UserRequest,
   ): Promise<UpdateInvoiceDto> {
     try {
-      const invoice = await this.findOne(id, user);
+      const normalizedId = id.trim();
+      const invoice = await this.findOne(normalizedId, user);
 
       if (!invoice)
         throw new NotFoundException(`Invoice with ID ${id} not found`);
@@ -367,7 +467,45 @@ export class InvoicesService {
         updateInvoiceDto.status === LabelStatus.WAITING_DISTRIBUTOR &&
         invoice.status === LabelStatus.FACTORY_DONE
       ) {
-        await this.qcChecklistService.assertInvoicePassedQc(id);
+        await this.qcChecklistService.assertInvoicePassedQc(normalizedId);
+      }
+
+      const statusesRequiringNextCompany = new Set<LabelStatus>([
+        LabelStatus.DISTRIBUTOR_ACCEPTED,
+        LabelStatus.AGENT_ACCEPTED,
+        LabelStatus.WAITING_AGENT,
+        LabelStatus.WAITING_RETAIL,
+      ]);
+      const requiresNextCompany = statusesRequiringNextCompany.has(
+        updateInvoiceDto.status,
+      );
+
+      const hasNextInDto =
+        updateInvoiceDto.nextCompanyId !== undefined &&
+        updateInvoiceDto.nextCompanyId !== null;
+
+      const nextCompanyId = hasNextInDto
+        ? updateInvoiceDto.nextCompanyId!.trim() || null
+        : (requiresNextCompany ? (invoice.nextCompanyId ?? null) : null);
+
+      if (requiresNextCompany && !nextCompanyId) {
+        throw new BadRequestException(
+          'Perusahaan tujuan wajib dipilih (agen/retail penerima berikutnya).',
+        );
+      }
+
+      const nextCompanyIdForUpdate = hasNextInDto
+        ? nextCompanyId
+        : requiresNextCompany
+          ? nextCompanyId
+          : undefined;
+
+      if (nextCompanyId && user.companyId) {
+        await assertSupplyChainPartner(
+          this.prisma,
+          user.companyId,
+          nextCompanyId,
+        );
       }
 
       // 1. Validate role + status permission
@@ -395,12 +533,26 @@ export class InvoicesService {
         status = updateInvoiceDto.status as TrackStatus;
       }
       const updated = await this.prisma.$transaction(async (tx) => {
+        if (
+          updateInvoiceDto.status === LabelStatus.DISTRIBUTOR_ACCEPTED &&
+          product
+        ) {
+          await this.stockLevelService.ensureFactoryStockForInvoiceAccept(
+            tx,
+            product.companyId,
+            invoice.productId,
+            invoice.labelIds.length,
+          );
+        }
+
         const updateQuery = await tx.invoice.update({
-          where: { id },
+          where: { id: normalizedId },
           data: {
             status: updateInvoiceDto.status,
             companyId: user.companyId,
-            nextCompanyId: updateInvoiceDto.nextCompanyId,
+            ...(nextCompanyIdForUpdate !== undefined
+              ? { nextCompanyId: nextCompanyIdForUpdate }
+              : {}),
           },
         });
 
@@ -413,37 +565,43 @@ export class InvoicesService {
           ),
         );
 
-        if (status) {
-          if (!updateInvoiceDto.title || !updateInvoiceDto.description) {
-            throw new BadRequestException(
-              `Title and description are required to update to ${updateInvoiceDto.status}`,
-            );
-          }
+        const factoryNote =
+          updateInvoiceDto.status === LabelStatus.WAITING_DISTRIBUTOR &&
+          (updateInvoiceDto.title?.trim() || updateInvoiceDto.description?.trim());
 
-          await Promise.all(
-            invoice.labelIds.map(async (label) => {
-              const tracking = await tx.tracking.create({
-                data: {
-                  userId: user.id,
-                  companyType: companyData.type,
-                  title: updateInvoiceDto.title,
-                  description: updateInvoiceDto.description,
-                  status,
-                  labelId: label,
-                  companyId: user.companyId,
-                },
-              });
-
-              if (updateInvoiceDto.status) {
-                await this.stockLevelService.applyStockForTrackingStatus(tx, {
-                  labelId: label,
-                  newStatus: updateInvoiceDto.status,
-                  receiverCompanyId: user.companyId,
-                  trackingId: tracking.id,
-                });
-              }
-            }),
+        if (status || factoryNote) {
+          const trackStatus = status ?? TrackStatus.FACTORY_DONE;
+          const { title, description } = resolveTrackingTitleDescription(
+            trackStatus,
+            { name: companyData.name, type: companyData.type },
+            {
+              title: updateInvoiceDto.title,
+              description: updateInvoiceDto.description,
+            },
           );
+
+          for (const label of invoice.labelIds) {
+            const tracking = await tx.tracking.create({
+              data: {
+                userId: user.id,
+                companyType: companyData.type,
+                title,
+                description,
+                status: trackStatus,
+                labelId: label,
+                companyId: user.companyId,
+              },
+            });
+
+            if (updateInvoiceDto.status && status) {
+              await this.stockLevelService.applyStockForTrackingStatus(tx, {
+                labelId: label,
+                newStatus: updateInvoiceDto.status,
+                receiverCompanyId: user.companyId,
+                trackingId: tracking.id,
+              });
+            }
+          }
         }
 
         return updateQuery;

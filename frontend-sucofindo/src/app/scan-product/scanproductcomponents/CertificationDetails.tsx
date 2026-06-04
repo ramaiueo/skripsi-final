@@ -1,11 +1,10 @@
 "use client"
 
 import { useCertificate } from "@/app/hooks/useCertificate"
-import { getPDFUrl } from "@/app/lib/path"
+import CertificateDownloadButton from "@/app/(admin)/dashboard/admincomponents/CertificateDownloadButton"
 import { useEffect, useState } from "react"
 import {
     IoDocumentAttach,
-    IoDownloadOutline,
     IoAlertCircle,
 } from "react-icons/io5"
 
@@ -130,18 +129,14 @@ export default function CertificationDetails({ productId }: Props) {
                                     </span>
                                 </p>
                                 {cert?.document?.[0]?.path && (
-                                    <a
-                                        href={getPDFUrl(cert.document[0].path)}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-blue-900 transition-colors hover:bg-slate-50"
-                                    >
-                                        <IoDownloadOutline
-                                            className="h-4 w-4"
-                                            aria-hidden
+                                    <div className="mt-4">
+                                        <CertificateDownloadButton
+                                            variant="full"
+                                            filePath={cert.document[0].path}
+                                            certificateId={cert.id}
+                                            certificateName={cert.name}
                                         />
-                                        Unduh dokumen
-                                    </a>
+                                    </div>
                                 )}
                             </article>
                         )

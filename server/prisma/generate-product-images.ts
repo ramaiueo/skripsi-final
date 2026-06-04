@@ -13,8 +13,11 @@ import * as https from 'https';
 import * as http from 'http';
 import {
   buildProductImagePrompt,
+  buildShortProductImagePrompt,
+  isMultiChainBrandProduct,
   productImageFilename,
 } from '../src/common/utils/product-image-prompt';
+import { Prisma } from '@prisma/client';
 
 const UPLOAD_DIR = path.join(__dirname, '..', 'uploads', 'image');
 const DELAY_MS = Number(process.env.GENERATE_IMAGE_DELAY_MS ?? 4000);
@@ -56,20 +59,42 @@ function downloadFile(url: string, dest: string): Promise<void> {
   });
 }
 
+/** Prompt dipendekkan agar URL Pollinations tidak ditolak (402/414). */
+function shortenPromptForPollinations(full: string): string {
+  return full.length <= 600 ? full : `${full.slice(0, 580)}...`;
+}
+
 async function generateWithPollinations(
   prompt: string,
   dest: string,
   seed: number,
 ): Promise<void> {
-  const params = new URLSearchParams({
-    width: '800',
-    height: '800',
-    model: 'flux',
-    nologo: 'true',
-    seed: String(seed),
-  });
-  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?${params}`;
-  await downloadFile(url, dest);
+  const shortPrompt = shortenPromptForPollinations(prompt);
+  const attempts: { model: string; width: string; height: string }[] = [
+    { model: 'turbo', width: '1024', height: '1024' },
+    { model: 'flux', width: '800', height: '800' },
+  ];
+
+  let lastErr: Error | null = null;
+  for (const cfg of attempts) {
+    const params = new URLSearchParams({
+      width: cfg.width,
+      height: cfg.height,
+      model: cfg.model,
+      nologo: 'true',
+      seed: String(seed),
+      enhance: 'false',
+    });
+    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(shortPrompt)}?${params}`;
+    try {
+      await downloadFile(url, dest);
+      return;
+    } catch (e) {
+      lastErr = e instanceof Error ? e : new Error(String(e));
+      await sleep(2000);
+    }
+  }
+  throw lastErr ?? new Error('Pollinations gagal');
 }
 
 async function generateWithOpenAI(
@@ -121,15 +146,26 @@ const prisma = new PrismaClient();
 async function main() {
   const openaiKey = process.env.OPENAI_API_KEY?.trim();
   const onlyIds = process.env.PRODUCT_IDS?.split(',').map((s) => Number(s.trim())).filter(Boolean);
+  const onlyBrandLines =
+    process.env.ONLY_BRAND_LINES === '1' || process.argv.includes('--brand-only');
 
   if (!fs.existsSync(UPLOAD_DIR)) {
     fs.mkdirSync(UPLOAD_DIR, { recursive: true });
   }
 
-  const products = await prisma.product.findMany({
-    where: onlyIds?.length ? { id: { in: onlyIds } } : undefined,
+  const where: Prisma.ProductWhereInput = {};
+  if (onlyIds?.length) {
+    where.id = { in: onlyIds };
+  }
+
+  let products = await prisma.product.findMany({
+    where: Object.keys(where).length ? where : undefined,
     orderBy: { id: 'asc' },
   });
+
+  if (onlyBrandLines) {
+    products = products.filter((p) => isMultiChainBrandProduct(p.name));
+  }
 
   if (products.length === 0) {
     console.log('Tidak ada produk.');
@@ -141,11 +177,14 @@ async function main() {
 
   for (let i = 0; i < products.length; i++) {
     const product = products[i];
-    const prompt = buildProductImagePrompt({
+    const promptInput = {
       name: product.name,
       description: product.description,
       category: product.category,
-    });
+    };
+    const prompt = openaiKey
+      ? buildProductImagePrompt(promptInput)
+      : buildShortProductImagePrompt(promptInput);
     const filename = productImageFilename(product.id, product.name);
     const dest = path.join(UPLOAD_DIR, filename);
 

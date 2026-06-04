@@ -2,7 +2,8 @@
 
 import Link from "next/link"
 import Image from "next/image"
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
     IoAdd,
     IoCreateOutline,
@@ -17,6 +18,13 @@ import { Product } from "@/app/type/types"
 import { useProduct } from "@/app/hooks/useProduct"
 import { getImageUrl } from "@/app/lib/path"
 import { useCategories } from "@/app/hooks/useCategories"
+import {
+    buildListProductPath,
+    buildListProductSearchParams,
+    ListProductQueryState,
+    parseListProductSearchParams,
+} from "@/app/lib/listProductQuery"
+import { getCategoryLabel } from "@/app/lib/categoryLabels"
 
 function formatPrice(price: string | number) {
     return new Intl.NumberFormat("id-ID", {
@@ -47,15 +55,36 @@ function ProductCardSkeleton() {
 }
 
 const ProductList = () => {
+    const router = useRouter()
+    const pathname = usePathname()
+    const searchParams = useSearchParams()
+    const query = useMemo(
+        () => parseListProductSearchParams(searchParams),
+        [searchParams]
+    )
+    const { page: currentPage, perPage: itemsPerPage, q: searchQuery, cat: selectedCategory } =
+        query
+
     const { products, fetchProducts, deleteProduct, loading } = useProduct()
     const { categories, fetchCategories } = useCategories()
     const [showSuccess, setShowSuccess] = useState(false)
     const [successMessage, setSuccessMessage] = useState("")
-    const [currentPage, setCurrentPage] = useState(1)
-    const [itemsPerPage, setItemsPerPage] = useState(9)
-    const [searchQuery, setSearchQuery] = useState("")
-    const [selectedCategory, setSelectedCategory] = useState<string>("all")
     const [deletingId, setDeletingId] = useState<string | null>(null)
+
+    const patchQuery = useCallback(
+        (patch: Partial<ListProductQueryState>) => {
+            const params = buildListProductSearchParams({ ...query, ...patch })
+            const qs = params.toString()
+            const href = qs ? `${pathname}?${qs}` : pathname
+            router.replace(href, { scroll: false })
+        },
+        [query, router, pathname]
+    )
+
+    const listReturnPath = useCallback(
+        () => buildListProductPath(query),
+        [query]
+    )
 
     useEffect(() => {
         fetchProducts()
@@ -69,6 +98,35 @@ const ProductList = () => {
         })
         return map
     }, [categories])
+
+    const categoryFilterOptions = useMemo(() => {
+        const seen = new Set<string>()
+        for (const product of products) {
+            for (const cat of product.category ?? []) {
+                if (cat?.trim()) seen.add(cat)
+            }
+        }
+        return Array.from(seen)
+            .sort((a, b) =>
+                getCategoryLabel(a, categoryLabelMap).localeCompare(
+                    getCategoryLabel(b, categoryLabelMap),
+                    "id"
+                )
+            )
+            .map((value) => ({
+                value,
+                label: getCategoryLabel(value, categoryLabelMap),
+            }))
+    }, [products, categoryLabelMap])
+
+    useEffect(() => {
+        if (selectedCategory === "all") return
+        if (
+            !categoryFilterOptions.some((o) => o.value === selectedCategory)
+        ) {
+            patchQuery({ cat: "all", page: 1 })
+        }
+    }, [categoryFilterOptions, selectedCategory, patchQuery])
 
     const filteredProducts = useMemo(() => {
         return products.filter((product: Product) => {
@@ -88,9 +146,25 @@ const ProductList = () => {
         currentPage * itemsPerPage
     )
 
+    // Jangan clamp saat loading — filteredProducts masih 0 sehingga maxPage=1
+    // dan ?page=2 dari URL ikut ter-reset ke halaman 1 setelah refresh.
     useEffect(() => {
-        setCurrentPage(1)
-    }, [searchQuery, selectedCategory])
+        if (loading) return
+
+        const maxPage = Math.max(
+            1,
+            Math.ceil(filteredProducts.length / itemsPerPage) || 1
+        )
+        if (currentPage > maxPage) {
+            patchQuery({ page: maxPage })
+        }
+    }, [
+        loading,
+        filteredProducts.length,
+        itemsPerPage,
+        currentPage,
+        patchQuery,
+    ])
 
     const handleDelete = async (product: Product) => {
         const ok = window.confirm(
@@ -149,38 +223,46 @@ const ProductList = () => {
                         <input
                             type="text"
                             value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
+                            onChange={(e) =>
+                                patchQuery({ q: e.target.value, page: 1 })
+                            }
                             placeholder="Cari nama atau deskripsi produk..."
                             className="w-full pl-11 pr-4 py-3 rounded-xl border border-slate-200 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                         />
                     </div>
-                    <div className="flex flex-wrap gap-2 lg:items-center">
-                        <button
-                            type="button"
-                            onClick={() => setSelectedCategory("all")}
-                            className={`px-4 py-2 rounded-full text-xs font-semibold transition-all ${
-                                selectedCategory === "all"
-                                    ? "bg-blue-900 text-white shadow-md"
-                                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                            }`}
-                        >
-                            Semua
-                        </button>
-                        {categories.map((c) => (
+                    {categoryFilterOptions.length > 0 && (
+                        <div className="flex flex-wrap gap-2 lg:items-center">
                             <button
-                                key={c.id}
                                 type="button"
-                                onClick={() => setSelectedCategory(c.name)}
+                                onClick={() =>
+                                    patchQuery({ cat: "all", page: 1 })
+                                }
                                 className={`px-4 py-2 rounded-full text-xs font-semibold transition-all ${
-                                    selectedCategory === c.name
+                                    selectedCategory === "all"
                                         ? "bg-blue-900 text-white shadow-md"
                                         : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                                 }`}
                             >
-                                {c.label}
+                                Semua
                             </button>
-                        ))}
-                    </div>
+                            {categoryFilterOptions.map((opt) => (
+                                <button
+                                    key={opt.value}
+                                    type="button"
+                                    onClick={() =>
+                                        patchQuery({ cat: opt.value, page: 1 })
+                                    }
+                                    className={`px-4 py-2 rounded-full text-xs font-semibold transition-all ${
+                                        selectedCategory === opt.value
+                                            ? "bg-blue-900 text-white shadow-md"
+                                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                                    }`}
+                                >
+                                    {opt.label}
+                                </button>
+                            ))}
+                        </div>
+                    )}
                 </div>
                 <p className="text-xs text-slate-500 mt-3">
                     Menampilkan{" "}
@@ -251,7 +333,7 @@ const ProductList = () => {
 
                                     <div className="mt-5 pt-4 border-t border-slate-100 flex gap-2">
                                         <Link
-                                            href={`/dashboard/list-product/${product.id}/update`}
+                                            href={`/dashboard/list-product/${product.id}/update?from=${encodeURIComponent(listReturnPath())}`}
                                             className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 hover:border-blue-300 transition-colors"
                                         >
                                             <IoCreateOutline className="h-4 w-4" />
@@ -303,11 +385,10 @@ const ProductList = () => {
                         totalItems={filteredProducts.length}
                         itemsPerPage={itemsPerPage}
                         currentPage={currentPage}
-                        onPageChange={setCurrentPage}
-                        onItemsPerPageChange={(items) => {
-                            setItemsPerPage(items)
-                            setCurrentPage(1)
-                        }}
+                        onPageChange={(page) => patchQuery({ page })}
+                        onItemsPerPageChange={(items) =>
+                            patchQuery({ perPage: items, page: 1 })
+                        }
                     />
                 </div>
             )}

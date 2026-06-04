@@ -34,4 +34,12 @@ export class CreateInvoiceResponseDto {
   @ApiResponseProperty()
   @Expose()
   nextCompanyId: string;
+
+  @ApiResponseProperty()
+  @Expose()
+  createdAt: Date;
+
+  @ApiResponseProperty()
+  @Expose()
+  updatedAt: Date;
 }

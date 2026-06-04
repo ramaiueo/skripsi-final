@@ -7,11 +7,12 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL;
 export type ReturnReason = "DAMAGED" | "EXPIRED" | "WRONG_PRODUCT" | "OTHER";
 export type ReturnStatus =
     | "PENDING"
-    | "IN_TRANSIT_TO_AGENT"
-    | "IN_TRANSIT_TO_DISTRIBUTOR"
-    | "IN_TRANSIT_TO_FACTORY"
+    | "AWAITING_DISTRIBUTOR_CONFIRM"
+    | "AWAITING_FACTORY_APPROVAL"
     | "COMPLETED"
     | "REJECTED";
+
+export type ReturnResolution = "REPLACE";
 
 export type ReturnRequest = {
     id: string;
@@ -22,6 +23,9 @@ export type ReturnRequest = {
     description: string | null;
     photoUrl: string | null;
     status: ReturnStatus;
+    resolution?: ReturnResolution | null;
+    replacementLabelId?: string | null;
+    replacementInvoiceId?: string | null;
     createdAt: string;
     updatedAt: string;
     productName?: string;
@@ -137,29 +141,35 @@ export function useReturns() {
         []
     );
 
-    const processReturn = useCallback(async (id: string, notes?: string) => {
-        const token = getToken();
-        if (!token) throw new Error("Token tidak ditemukan");
+    const processReturn = useCallback(
+        async (id: string, scannedLabelId: string, notes?: string) => {
+            const token = getToken();
+            if (!token) throw new Error("Token tidak ditemukan");
 
-        const res = await axios.patch(
-            `${API_URL}/returns/${id}/process`,
-            { notes },
-            { headers: { Authorization: `Bearer ${token}` } }
-        );
-        return res.data as ReturnRequest;
-    }, []);
+            const res = await axios.patch(
+                `${API_URL}/returns/${id}/process`,
+                { scannedLabelId, notes },
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+            return res.data as ReturnRequest;
+        },
+        []
+    );
 
-    const rejectReturn = useCallback(async (id: string, notes: string) => {
-        const token = getToken();
-        if (!token) throw new Error("Token tidak ditemukan");
+    const rejectReturn = useCallback(
+        async (id: string, scannedLabelId: string, notes: string) => {
+            const token = getToken();
+            if (!token) throw new Error("Token tidak ditemukan");
 
-        const res = await axios.patch(
-            `${API_URL}/returns/${id}/reject`,
-            { notes },
-            { headers: { Authorization: `Bearer ${token}` } }
-        );
-        return res.data as ReturnRequest;
-    }, []);
+            const res = await axios.patch(
+                `${API_URL}/returns/${id}/reject`,
+                { scannedLabelId, notes },
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+            return res.data as ReturnRequest;
+        },
+        []
+    );
 
     const fetchAnalytics = useCallback(async () => {
         try {
@@ -200,11 +210,4 @@ export const RETURN_REASON_LABELS: Record<ReturnReason, string> = {
     OTHER: "Lainnya",
 };
 
-export const RETURN_STATUS_LABELS: Record<ReturnStatus, string> = {
-    PENDING: "Menunggu",
-    IN_TRANSIT_TO_AGENT: "Menuju Agent",
-    IN_TRANSIT_TO_DISTRIBUTOR: "Menuju Distributor",
-    IN_TRANSIT_TO_FACTORY: "Menuju Pabrik",
-    COMPLETED: "Selesai",
-    REJECTED: "Ditolak",
-};
+export { RETURN_STATUS_LABELS } from "@/app/lib/returnFlowConfig";

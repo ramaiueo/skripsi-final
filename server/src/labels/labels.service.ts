@@ -31,6 +31,7 @@ import {
   buildQcConditionNote,
   getTrackingStageLabel,
 } from './customer-journey.util';
+import { resolveTrackingTitleDescription } from '../tracking/tracking-copy.util';
 import { CustomerJourneyResponseDto } from './dto/response/customer-journey-response.dto';
 
 @Injectable()
@@ -380,12 +381,27 @@ export class LabelsService {
               type = CompanyType.RETAIL;
             }
           }
+          const receiverCompany = await tx.company.findUnique({
+            where: { id: userData!.companyId! },
+            select: { name: true, type: true },
+          });
+          const { title, description } = resolveTrackingTitleDescription(
+            status,
+            {
+              name: receiverCompany?.name ?? 'Perusahaan',
+              type: receiverCompany?.type ?? type,
+            },
+            {
+              title: updateLabelDto.title,
+              description: updateLabelDto.description,
+            },
+          );
           const tracking = await tx.tracking.create({
             data: {
               userId: user.id,
               companyType: type,
-              title: updateLabelDto.title,
-              description: updateLabelDto.description,
+              title,
+              description,
               status,
               labelId: id,
               companyId: userData!.companyId!,
@@ -484,6 +500,7 @@ export class LabelsService {
         TrackStatus.RETURN_FORWARDED,
         TrackStatus.RETURN_COMPLETED,
         TrackStatus.RETURN_REJECTED,
+        TrackStatus.RETURN_REPLACEMENT_ISSUED,
       ];
 
       type TimelineRow = {

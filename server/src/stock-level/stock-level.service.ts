@@ -84,29 +84,26 @@ export class StockLevelService {
     const { companyId, productId, changeAmount, reason, labelId, trackingId } =
       params;
 
-    const existing = await tx.stockLevel.findUnique({
-      where: { companyId_productId: { companyId, productId } },
-    });
+    const insufficientStockMessage = `Stok tidak cukup untuk produk ${productId} di perusahaan ${companyId}`;
 
-    const nextQuantity = (existing?.quantity ?? 0) + changeAmount;
-    if (nextQuantity < 0) {
-      throw new BadRequestException(
-        `Stok tidak cukup untuk produk ${productId} di perusahaan ${companyId}`,
-      );
+    if (changeAmount < 0) {
+      const existing = await tx.stockLevel.findUnique({
+        where: { companyId_productId: { companyId, productId } },
+      });
+      if ((existing?.quantity ?? 0) + changeAmount < 0) {
+        throw new BadRequestException(insufficientStockMessage);
+      }
     }
 
-    const stockLevel = existing
-      ? await tx.stockLevel.update({
-          where: { id: existing.id },
-          data: { quantity: nextQuantity },
-        })
-      : await tx.stockLevel.create({
-          data: {
-            companyId,
-            productId,
-            quantity: nextQuantity,
-          },
-        });
+    const stockLevel = await tx.stockLevel.upsert({
+      where: { companyId_productId: { companyId, productId } },
+      create: { companyId, productId, quantity: changeAmount },
+      update: { quantity: { increment: changeAmount } },
+    });
+
+    if (stockLevel.quantity < 0) {
+      throw new BadRequestException(insufficientStockMessage);
+    }
 
     await tx.stockHistory.create({
       data: {
@@ -140,6 +137,34 @@ export class StockLevelService {
       productId: params.productId,
       changeAmount: params.amount,
       reason: `Generate label/QR (${params.invoiceId})`,
+    });
+  }
+
+  /**
+   * Invoice/label lama kadang dibuat sebelum stok pabrik disinkronkan.
+   * Pastikan stok pabrik cukup sebelum transfer ke distributor.
+   */
+  async ensureFactoryStockForInvoiceAccept(
+    tx: TxClient,
+    factoryCompanyId: string,
+    productId: number,
+    labelCount: number,
+  ) {
+    if (labelCount <= 0) return;
+
+    const existing = await tx.stockLevel.findUnique({
+      where: {
+        companyId_productId: { companyId: factoryCompanyId, productId },
+      },
+    });
+    const current = existing?.quantity ?? 0;
+    if (current >= labelCount) return;
+
+    await this.upsertAndAdjust(tx, {
+      companyId: factoryCompanyId,
+      productId,
+      changeAmount: labelCount - current,
+      reason: 'Penyesuaian stok pabrik sebelum diterima distributor',
     });
   }
 
@@ -227,6 +252,24 @@ export class StockLevelService {
       changeAmount: 1,
       reason: `Return selesai diterima pabrik (${RETURN_REASON_LABELS[params.returnReason]}) — barang defect masuk stok pabrik · ${params.labelId}`,
       labelId: params.labelId,
+    });
+  }
+
+  async applyReplacementIssued(
+    tx: TxClient,
+    params: {
+      factoryCompanyId: string;
+      productId: number;
+      replacementLabelId: string;
+      returnRequestId: string;
+    },
+  ) {
+    await this.upsertAndAdjust(tx, {
+      companyId: params.factoryCompanyId,
+      productId: params.productId,
+      changeAmount: -1,
+      reason: `Label pengganti diterbitkan untuk return ${params.returnRequestId} — unit siap distribusi · ${params.replacementLabelId}`,
+      labelId: params.replacementLabelId,
     });
   }
 

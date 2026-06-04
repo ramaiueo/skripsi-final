@@ -4,6 +4,7 @@ const PAGE_RULES: { match: (path: string) => boolean; title: string }[] = [
 
     // Super Admin
     { match: (p) => /\/list-company\/create$/.test(p), title: "Buat Company" },
+    { match: (p) => /\/list-company\/[^/]+\/chain$/.test(p), title: "Atur Rantai Mitra" },
     { match: (p) => /\/list-company\/[^/]+\/update$/.test(p), title: "Edit Company" },
     { match: (p) => p.startsWith("/dashboard/list-company"), title: "List Company" },
 

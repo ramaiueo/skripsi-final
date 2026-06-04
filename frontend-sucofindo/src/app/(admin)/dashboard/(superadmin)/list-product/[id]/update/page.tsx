@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
-import { useParams, useRouter } from "next/navigation"
+import { useParams, useRouter, useSearchParams } from "next/navigation"
 import {
     IoArrowBack,
     IoBusiness,
@@ -21,6 +21,7 @@ import { useCompany } from "@/app/hooks/useCompany"
 import { useCategories } from "@/app/hooks/useCategories"
 import CategoryMultiSelectWithAdd from "../../../superadmincomponents/CategoryMultiSelectWithAdd"
 import { getImageUrl } from "@/app/lib/path"
+import { resolveListProductReturnPath } from "@/app/lib/listProductQuery"
 
 type FormState = {
     name: string
@@ -91,6 +92,8 @@ function getProductImagePath(product: { image?: { path?: string }[] } | null) {
 export default function UpdateProduct() {
     const { id } = useParams<{ id: string }>()
     const router = useRouter()
+    const searchParams = useSearchParams()
+    const listBackPath = resolveListProductReturnPath(searchParams.get("from"))
     const { product, fetchProductById, updateProduct, loading: productLoading } =
         useProduct()
     const { factories, fetchFactories } = useCompany()
@@ -216,7 +219,7 @@ export default function UpdateProduct() {
 
             setSuccessMessage("Produk berhasil diperbarui!")
             setShowSuccess(true)
-            setTimeout(() => router.push("/dashboard/list-product"), 1200)
+            setTimeout(() => router.push(listBackPath), 1200)
         } catch {
             setErrorMessage("Gagal memperbarui produk. Periksa data dan coba lagi.")
             setShowError(true)
@@ -264,7 +267,7 @@ export default function UpdateProduct() {
                 <div className="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                     <div>
                         <Link
-                            href="/dashboard/list-product"
+                            href={listBackPath}
                             className="inline-flex items-center gap-1.5 text-sm text-cyan-200/90 hover:text-white transition-colors mb-3"
                         >
                             <IoArrowBack className="h-4 w-4" />
@@ -509,7 +512,7 @@ export default function UpdateProduct() {
                 <div className="sticky bottom-0 z-10 -mx-2 px-2 py-4 bg-[#F7F8FA]/95 backdrop-blur-md border-t border-slate-200/80 rounded-2xl">
                     <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 max-w-5xl mx-auto">
                         <Link
-                            href="/dashboard/list-product"
+                            href={listBackPath}
                             className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 transition-colors"
                         >
                             Batal

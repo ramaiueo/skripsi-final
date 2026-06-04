@@ -1,9 +1,12 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
   UnauthorizedException,
+  forwardRef,
 } from '@nestjs/common';
+import { InvoicesService } from 'src/invoices/invoices.service';
 import { LabelStatus, QcResult, Role } from '@prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { UserRequest } from 'src/users/entities/UserRequest.dto';
@@ -35,7 +38,11 @@ function computeQcResult(dto: CreateQcChecklistDto): QcResult {
 
 @Injectable()
 export class QcChecklistService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(forwardRef(() => InvoicesService))
+    private readonly invoicesService: InvoicesService,
+  ) {}
 
   private assertFactoryAccess(user: UserRequest) {
     if (user.role !== Role.FACTORY && user.role !== Role.SUPERADMIN) {
@@ -64,6 +71,7 @@ export class QcChecklistService {
       createdAt: Date;
       updatedAt: Date;
       Checker?: { name: string };
+      labelIds?: string[];
     },
   ): QcChecklistResponseDto {
     return plainToInstance(QcChecklistResponseDto, {
@@ -158,7 +166,16 @@ export class QcChecklistService {
         include: { Checker: { select: { name: true } } },
       });
 
-      return this.toResponse(saved);
+      let labelIds: string[] | undefined;
+      if (result === QcResult.PASSED) {
+        const generated = await this.invoicesService.generateLabelsAfterQcPassed(
+          dto.invoiceId,
+          user,
+        );
+        labelIds = generated.labelIds;
+      }
+
+      return this.toResponse({ ...saved, labelIds });
     } catch (err) {
       handlePrismaError(err, 'QcChecklist');
     }
@@ -242,7 +259,7 @@ export class QcChecklistService {
             invoiceId: inv.id,
             productId: inv.productId,
             productName: inv.Product.name,
-            labelCount: inv.labels.length,
+            labelCount: inv.plannedLabelCount ?? inv.labels.length,
             status: inv.status,
             suggestedBatchNumber: extractBatchFromInvoiceId(inv.id),
             existingQc: null,

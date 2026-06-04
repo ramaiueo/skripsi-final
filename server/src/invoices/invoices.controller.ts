@@ -58,7 +58,7 @@ export class InvoicesController {
       const safeName = id.replace(/[^a-zA-Z0-9-_]/g, '_');
       res.set({
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `attachment; filename="invoice-${safeName}.pdf"`,
+        'Content-Disposition': `attachment; filename="dokumen-invoice-${safeName}.pdf"`,
         'Content-Length': buffer.length,
       });
       res.end(buffer);

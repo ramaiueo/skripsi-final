@@ -1,16 +1,16 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
     IoArrowBack,
-    IoCloudUpload,
+    IoCheckmarkCircle,
     IoCube,
     IoDocumentText,
     IoRibbon,
+    IoSparkles,
     IoTime,
-    IoTrash,
 } from "react-icons/io5"
 import SuccessModal from "../../../admincomponents/SuccessPopUpModal"
 import ErrorPopUpModal from "../../../admincomponents/ErrorPopUpModal"
@@ -89,7 +89,6 @@ const CreateCertificate = () => {
     const { createCertificate } = useCertificate()
 
     const [showSuccess, setShowSuccess] = useState(false)
-    const [successMessage, setSuccessMessage] = useState("")
     const [showError, setShowError] = useState(false)
     const [errorMessage, setErrorMessage] = useState("")
     const [submitting, setSubmitting] = useState(false)
@@ -100,8 +99,6 @@ const CreateCertificate = () => {
         details: "",
         productId: "",
     })
-    const [certificationDocs, setCertificationDocs] = useState<File | null>(null)
-    const fileInputRef = useRef<HTMLInputElement>(null)
 
     useEffect(() => {
         fetchProducts()
@@ -109,27 +106,6 @@ const CreateCertificate = () => {
 
     const handleFieldChange = (field: string, value: string) => {
         setFormData((prev) => ({ ...prev, [field]: value }))
-    }
-
-    const applyDocFile = (file: File) => {
-        const ext = file.name.substring(file.name.lastIndexOf(".")).toLowerCase()
-        const allowed = [".pdf", ".png", ".jpg", ".jpeg"]
-        if (!allowed.includes(ext)) {
-            setErrorMessage("Dokumen harus berformat PDF, PNG, atau JPEG.")
-            setShowError(true)
-            return
-        }
-        setCertificationDocs(file)
-    }
-
-    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0]
-        if (file) applyDocFile(file)
-    }
-
-    const clearDoc = () => {
-        setCertificationDocs(null)
-        if (fileInputRef.current) fileInputRef.current.value = ""
     }
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -148,12 +124,6 @@ const CreateCertificate = () => {
             return
         }
 
-        if (!certificationDocs) {
-            setErrorMessage("Dokumen sertifikat wajib diunggah.")
-            setShowError(true)
-            return
-        }
-
         try {
             setSubmitting(true)
             const data = new FormData()
@@ -161,13 +131,11 @@ const CreateCertificate = () => {
             data.append("expired", formData.expired)
             data.append("details", formData.details.trim())
             data.append("productId", formData.productId)
-            data.append("certificationDocs", certificationDocs)
 
             await createCertificate(data)
 
-            setSuccessMessage("Sertifikat berhasil dibuat!")
             setShowSuccess(true)
-            setTimeout(() => router.push("/dashboard/list-certificate"), 1200)
+            setTimeout(() => router.push("/dashboard/list-certificate"), 2200)
         } catch {
             setErrorMessage("Gagal membuat sertifikat. Periksa data dan coba lagi.")
             setShowError(true)
@@ -204,8 +172,8 @@ const CreateCertificate = () => {
                             Buat Sertifikat
                         </h1>
                         <p className="text-teal-200/80 mt-1.5 text-sm sm:text-base max-w-lg">
-                            Daftarkan sertifikasi legal produk ke sistem pelacakan
-                            blockchain ChainTrack.
+                            Isi data sertifikat — dokumen PDF resmi akan dibuat
+                            otomatis saat Anda menyimpan.
                         </p>
                     </div>
                     <div className="hidden sm:flex h-14 w-14 items-center justify-center rounded-2xl bg-white/10 border border-white/15 backdrop-blur-sm">
@@ -298,80 +266,77 @@ const CreateCertificate = () => {
                         <SectionCard
                             icon={IoDocumentText}
                             title="Dokumen Sertifikat"
-                            subtitle="PDF, PNG, atau JPEG — wajib diisi"
+                            subtitle="Dibuat otomatis saat simpan"
                         >
-                            <input
-                                ref={fileInputRef}
-                                type="file"
-                                accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-                                onChange={handleFileChange}
-                                className="hidden"
-                            />
-
-                            {certificationDocs ? (
-                                <div className="rounded-2xl border-2 border-teal-200 bg-teal-50/50 p-5">
-                                    <div className="flex items-start gap-3">
-                                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-teal-100 text-teal-600">
-                                            <IoDocumentText className="h-6 w-6" />
-                                        </div>
-                                        <div className="min-w-0 flex-1">
-                                            <p className="font-semibold text-slate-800 text-sm truncate">
-                                                {certificationDocs.name}
-                                            </p>
-                                            <p className="text-xs text-slate-500 mt-0.5">
-                                                {(
-                                                    certificationDocs.size / 1024
-                                                ).toFixed(1)}{" "}
-                                                KB
-                                            </p>
-                                        </div>
-                                        <button
-                                            type="button"
-                                            onClick={clearDoc}
-                                            className="p-2 rounded-lg text-red-500 hover:bg-red-50 transition-colors"
-                                            aria-label="Hapus dokumen"
-                                        >
-                                            <IoTrash className="h-5 w-5" />
-                                        </button>
+                            <div className="rounded-2xl border border-teal-200/80 bg-gradient-to-br from-white via-teal-50/40 to-emerald-50/60 overflow-hidden shadow-inner">
+                                <div className="bg-gradient-to-r from-teal-700 to-emerald-700 px-4 py-3 flex items-center justify-between">
+                                    <div>
+                                        <p className="text-[10px] uppercase tracking-widest text-teal-100/90 font-semibold">
+                                            ChainTrack
+                                        </p>
+                                        <p className="text-white text-xs font-bold">
+                                            Sertifikat Legal Produk
+                                        </p>
                                     </div>
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            fileInputRef.current?.click()
-                                        }
-                                        className="mt-4 w-full py-2.5 rounded-xl border border-teal-200 bg-white text-sm font-semibold text-teal-700 hover:bg-teal-50 transition-colors"
-                                    >
-                                        Ganti dokumen
-                                    </button>
+                                    <IoSparkles className="h-5 w-5 text-emerald-200" aria-hidden />
                                 </div>
-                            ) : (
-                                <button
-                                    type="button"
-                                    onClick={() => fileInputRef.current?.click()}
-                                    onDragOver={(e) => {
-                                        e.preventDefault()
-                                        e.stopPropagation()
-                                    }}
-                                    onDrop={(e) => {
-                                        e.preventDefault()
-                                        const file = e.dataTransfer.files?.[0]
-                                        if (file) applyDocFile(file)
-                                    }}
-                                    className="w-full min-h-[200px] rounded-2xl border-2 border-dashed border-slate-300 bg-gradient-to-br from-slate-50 to-teal-50/50 flex flex-col items-center justify-center gap-3 hover:border-teal-400 hover:bg-teal-50/80 transition-all group"
-                                >
-                                    <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-teal-100 text-teal-600 group-hover:scale-105 transition-transform">
-                                        <IoCloudUpload className="h-8 w-8" />
-                                    </div>
-                                    <div className="text-center px-4">
-                                        <p className="font-semibold text-slate-700">
-                                            Klik atau seret dokumen
+                                <div className="p-5 space-y-3 text-sm">
+                                    <p className="text-center text-lg font-bold text-slate-800 leading-snug min-h-[2.5rem]">
+                                        {formData.name.trim() || (
+                                            <span className="text-slate-400 font-medium text-base">
+                                                Nama sertifikat
+                                            </span>
+                                        )}
+                                    </p>
+                                    <div className="h-px bg-slate-200" />
+                                    <p className="text-center text-xs text-slate-500">
+                                        Produk terkait
+                                    </p>
+                                    <p className="text-center font-semibold text-slate-800">
+                                        {selectedProduct?.name || (
+                                            <span className="text-slate-400 font-normal">
+                                                Pilih produk
+                                            </span>
+                                        )}
+                                    </p>
+                                    {formData.expired && (
+                                        <p className="text-center text-xs text-slate-600">
+                                            Berlaku hingga{" "}
+                                            <span className="font-semibold text-teal-700">
+                                                {formatDateLabel(formData.expired)}
+                                            </span>
                                         </p>
-                                        <p className="text-xs text-slate-500 mt-1">
-                                            PDF, PNG, JPEG
+                                    )}
+                                    {formData.details.trim() && (
+                                        <p className="text-xs text-slate-600 leading-relaxed line-clamp-4 bg-white/70 rounded-lg p-3 border border-slate-100">
+                                            {formData.details.trim()}
+                                        </p>
+                                    )}
+                                    <div className="flex items-center gap-2 rounded-lg bg-teal-50 border border-teal-100 px-3 py-2">
+                                        <div className="h-10 w-10 rounded bg-white border border-teal-200 flex items-center justify-center text-[8px] text-teal-600 font-mono">
+                                            QR
+                                        </div>
+                                        <p className="text-[11px] text-teal-800">
+                                            Nomor sertifikat & QR verifikasi
+                                            ditambahkan otomatis setelah simpan.
                                         </p>
                                     </div>
-                                </button>
-                            )}
+                                </div>
+                            </div>
+                            <ul className="mt-4 space-y-2 text-xs text-slate-600">
+                                <li className="flex items-start gap-2">
+                                    <IoCheckmarkCircle className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                                    Layout profesional format A4 (PDF)
+                                </li>
+                                <li className="flex items-start gap-2">
+                                    <IoCheckmarkCircle className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                                    Header ChainTrack & data produk lengkap
+                                </li>
+                                <li className="flex items-start gap-2">
+                                    <IoCheckmarkCircle className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                                    QR code untuk verifikasi blockchain
+                                </li>
+                            </ul>
                         </SectionCard>
 
                         {(formData.name || selectedProduct) && (
@@ -413,16 +378,14 @@ const CreateCertificate = () => {
                                             </dd>
                                         </div>
                                     )}
-                                    {certificationDocs && (
-                                        <div className="flex justify-between items-start gap-2">
-                                            <dt className="text-slate-500 shrink-0">
-                                                Dokumen
-                                            </dt>
-                                            <dd className="font-medium text-emerald-700 text-right text-xs truncate max-w-[60%]">
-                                                {certificationDocs.name}
-                                            </dd>
-                                        </div>
-                                    )}
+                                    <div className="flex justify-between items-start gap-2">
+                                        <dt className="text-slate-500 shrink-0">
+                                            Dokumen
+                                        </dt>
+                                        <dd className="font-medium text-emerald-700 text-right text-xs">
+                                            PDF otomatis
+                                        </dd>
+                                    </div>
                                 </dl>
                             </div>
                         )}
@@ -448,7 +411,10 @@ const CreateCertificate = () => {
                                     Menyimpan...
                                 </>
                             ) : (
-                                "Simpan Sertifikat"
+                                <>
+                                    <IoDocumentText className="h-4 w-4" />
+                                    Simpan & Buat PDF
+                                </>
                             )}
                         </button>
                     </div>
@@ -458,8 +424,15 @@ const CreateCertificate = () => {
             <SuccessModal
                 isOpen={showSuccess}
                 onClose={() => setShowSuccess(false)}
-                title="Sertifikat berhasil dibuat"
-                message={successMessage}
+                title="Sertifikat dibuat"
+                message="Sertifikat baru telah terdaftar."
+                details={[
+                    "Dokumen PDF resmi telah digenerate",
+                    "Siap diunduh dari daftar sertifikat",
+                ]}
+                redirectHint="Mengalihkan ke daftar sertifikat…"
+                showButton={false}
+                autoCloseMs={2200}
             />
             <ErrorPopUpModal
                 isOpen={showError}

@@ -1,5 +1,6 @@
 
 import { Metadata } from "next";
+import { Suspense } from "react";
 import ScanProductClient from "./scanproductcomponents/ScanProductClient";
 
 export const metadata: Metadata = {
@@ -25,5 +26,15 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-    return <ScanProductClient />;
+    return (
+        <Suspense
+            fallback={
+                <div className="p-10 text-center text-slate-500">
+                    Memuat scanner...
+                </div>
+            }
+        >
+            <ScanProductClient />
+        </Suspense>
+    );
 }
